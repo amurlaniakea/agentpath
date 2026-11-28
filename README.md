@@ -25,7 +25,7 @@ claims the paper's detection results.
 ## Install
 
 ```bash
-git clone <your-remote-url> agent-audit-kg && cd agent-audit-kg
+git clone git@github.com:amurlaniakea/agent-audit-kg.git agent-audit-kg && cd agent-audit-kg
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 ```
