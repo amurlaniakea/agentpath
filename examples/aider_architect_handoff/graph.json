@@ -1,5 +1,5 @@
 {
-  "schema": "agent-audit-kg/graph/1",
+  "schema": "agentpath/graph/1",
   "meta": {
     "source": "Hand-annotated from AgentLens (arXiv:2611.34380) Fig. 1; CVE-2026-10175",
     "note": "Entity names simplified from the figure; file paths not verified"

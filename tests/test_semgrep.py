@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Pedro Sordo Martínez
-from agent_audit_kg.builder import build_graph
-from agent_audit_kg.semgrep_import import import_semgrep
+from agentpath.builder import build_graph
+from agentpath.semgrep_import import import_semgrep
 
 
 def semgrep_result(path, line, check_id="rules.ssrf", cwe=("CWE-918: Server-Side Request Forgery (SSRF)",), sev="ERROR"):

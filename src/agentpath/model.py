@@ -12,7 +12,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-SCHEMA = "agent-audit-kg/graph/1"
+SCHEMA = "agentpath/graph/1"
+LEGACY_SCHEMAS = ("agent-audit-kg/graph/1",)  # files written by 0.1.x
 EDGE_KINDS = ("invocation", "data_flow", "control_flow")
 ROLES = ("entry", "critical")
 NODE_TYPES = ("llm_interface", "tool_wrapper", "memory_op", "other")
@@ -194,7 +195,7 @@ class Graph:
         if not isinstance(data, dict):
             raise GraphError("graph must be a JSON object")
         schema = data.get("schema", SCHEMA)
-        if schema != SCHEMA:
+        if schema != SCHEMA and schema not in LEGACY_SCHEMAS:
             raise GraphError(f"unsupported graph schema {schema!r}; expected {SCHEMA!r}")
         g = cls(meta=dict(data.get("meta", {})))
         try:

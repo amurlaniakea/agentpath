@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_audit_kg.cli import main
+from agentpath.cli import main
 
 SCHEMA = Path(__file__).parent / "sarif-schema-2.1.0.json"
 
@@ -105,3 +105,27 @@ def test_scan_output_validates_against_official_schema(root, tmp_path):
     ann = root / "examples" / "toy_agent" / "annotations.json"
     assert run(["scan", root / "examples" / "toy_agent", "--annotations", ann, "-o", out]) == 0
     jsonschema.validate(json.loads(out.read_text(encoding="utf-8")), json.loads(SCHEMA.read_text(encoding="utf-8")))
+
+
+def test_scan_with_trace_and_html(root, tmp_path, capsys):
+    src = root / "examples" / "toy_agent"
+    out, html_out = tmp_path / "o.sarif", tmp_path / "r.html"
+    args = ["scan", src, "--annotations", src / "annotations.json", "--trace", src / "trace.jsonl",
+            "-o", out, "--html", html_out]
+    assert run(args) == 0
+    err = capsys.readouterr().err
+    assert "2 paths fully observed" in err and "1 events outside the graph" in err
+    sarif = json.loads(out.read_text(encoding="utf-8"))
+    statuses = {r["properties"]["observed"]["status"] for r in sarif["runs"][0]["results"]}
+    assert statuses == {"full"}
+    assert "Paths fully seen" in html_out.read_text(encoding="utf-8")
+    first = html_out.read_bytes()
+    assert run(args) == 0 and html_out.read_bytes() == first  # deterministic
+
+
+def test_bad_trace_exit_code_2(root, tmp_path, capsys):
+    bad = tmp_path / "t.jsonl"
+    bad.write_text("not json\n", encoding="utf-8")
+    src = root / "examples" / "toy_agent"
+    assert run(["scan", src, "--annotations", src / "annotations.json", "--trace", bad, "-o", tmp_path / "o.sarif"]) == 2
+    assert "invalid JSON" in capsys.readouterr().err

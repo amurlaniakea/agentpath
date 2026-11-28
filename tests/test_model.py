@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from agent_audit_kg.model import Graph, GraphError, Weakness, normalize_category
-from agent_audit_kg.sarif import dumps
+from agentpath.model import Graph, GraphError, Weakness, normalize_category
+from agentpath.sarif import dumps
 
 
 def load(root, name):
@@ -53,3 +53,9 @@ def test_validation_errors(root, mutation, message):
 def test_missing_field_is_reported():
     with pytest.raises(GraphError, match="missing required field"):
         Graph.from_dict({"nodes": [{"type": "other"}]})
+
+
+def test_legacy_0_1_schema_ids_are_still_accepted(root):
+    d = json.loads((root / "examples" / "aider_ssrf" / "graph.json").read_text(encoding="utf-8"))
+    d["schema"] = "agent-audit-kg/graph/1"
+    assert Graph.from_dict(d).entries() == ["aider.main"]

@@ -1,55 +1,54 @@
-# agent-audit-kg
+# agentpath
 
-**Audit Knowledge Graph** determinista y **derivación de caminos de auditoría** para código de agentes LLM.
-Estático, sin llamadas a LLM, sin red y sin ejecutar el agente auditado. Salida: **SARIF 2.1.0**.
+**Auditoría de caminos de ataque para agentes LLM.** Lee el código Python de un agente, construye un *Audit Knowledge
+Graph*, deriva y prioriza los caminos desde puntos de entrada controlables por un atacante hasta operaciones críticas
+(shell, ficheros, red, SQL, deserialización…) y exporta **SARIF 2.1.0** y un **panel HTML sin conexión**.
+Determinista, sin llamadas a LLM, sin red y sin ejecutar nunca el agente auditado.
 
-> **Estado: alfa (0.1.0).** Es una herramienta de cribado previo: deriva y prioriza caminos *candidatos* desde
-> puntos de entrada controlables por un atacante hasta operaciones críticas. **No** valida que el camino sea
-> alcanzable ni explotable. Cada resultado SARIF lleva `"validated": false`.
+> **Estado: alfa (0.2.0).** Produce caminos *candidatos* ordenados para revisión. **No** demuestra que un camino sea
+> alcanzable ni explotable: cada resultado SARIF lleva `"validated": false`. No se afirma ninguna tasa de detección.
 
 ## Inspiración e independencia
 
-El esquema del grafo y el pipeline de caminos siguen la *descripción* de **AgentLens** (Lv et al.,
-arXiv:2611.34380, 25-nov-2026). Es una **reimplementación independiente solo de la parte determinista**
-(grafo, derivación, reducción y priorización). No se usa código del artefacto del paper. La generación de
-payloads con LLM y la validación dinámica quedan **fuera de alcance**. Este repo no afirma los resultados de detección del paper.
+El esquema del grafo y el pipeline siguen la *descripción* de **AgentLens** (Lv et al., arXiv:2611.34380, 25-nov-2026).
+`agentpath` es una **reimplementación independiente solo de la parte determinista** (grafo, derivación, reducción y
+priorización). No usa código del artefacto del paper. La generación de payloads con LLM y la validación ejecutando el
+agente quedan **fuera de alcance**. Este repo no afirma los resultados del paper.
 
-## Instalación
+## Instalación y uso
 
 ```bash
-git clone <url-de-tu-remoto> agent-audit-kg && cd agent-audit-kg
+git clone git@github.com:amurlaniakea/agentpath.git && cd agentpath
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
+
+agentpath scan examples/toy_agent --annotations examples/toy_agent/annotations.json -o out.sarif --html informe.html
+agentpath scan examples/toy_agent --annotations examples/toy_agent/annotations.json --trace examples/toy_agent/trace.jsonl -o out.sarif --html informe.html
+agentpath audit examples/aider_ssrf/graph.json -o aider.sarif --html aider.html     # caso SSRF de Aider (CVE-2026-10177)
 ```
 
-Python ≥ 3.10, sin dependencias en tiempo de ejecución.
+Python ≥ 3.10, sin dependencias en ejecución. Subcomandos: `build`, `audit`, `scan`.
 
-## Uso rápido
+## Panel HTML y trazas
 
-```bash
-agent-audit-kg scan examples/toy_agent --annotations examples/toy_agent/annotations.json -o out.sarif --graph-out graph.json
-agent-audit-kg audit examples/aider_ssrf/graph.json -o aider.sarif      # caso SSRF de Aider (CVE-2026-10177)
-agent-audit-kg scan examples/toy_agent --annotations examples/toy_agent/annotations.json -o out.sarif --print-hash
-```
+`--html` escribe un único fichero autocontenido, determinista y sin conexión: contadores, grafo de los caminos
+reportados, tabla ordenada y panel de detalle (debilidades, guardrails, evidencia de traza). Como los nombres vienen de
+código **no confiable**, todo se escapa, los datos se pintan con `textContent` y el fichero incluye una
+Content-Security-Policy estricta (sin red; script y estilo solo por hash SHA-256).
 
-Subcomandos: `build` (código → graph.json), `audit` (graph.json → SARIF), `scan` (ambos).
-
-## Anotaciones
-
-Los puntos de entrada los declaras tú (la superficie de ataque es una decisión de diseño). Las operaciones
-críticas se detectan automáticamente con un catálogo pequeño de llamadas peligrosas y se pueden ampliar a mano.
-Las debilidades pueden venir también de **Semgrep** (`semgrep --json` desde la raíz del repo y `--semgrep-json`).
-Formato y detalles en el README en inglés.
+`--trace trace.jsonl` (una línea JSON por evento, con `entity` y `session` opcional) marca cada camino como **full**
+(sus nodos aparecen en orden dentro de una sesión), **partial** o **none**. «Visto ejecutándose» es evidencia de
+alcanzabilidad práctica, **no** prueba de explotación. `agentpath` es un analizador *offline*: no monitoriza agentes en
+tiempo real; cualquier trazador puede alimentarlo convirtiendo su salida a JSONL.
 
 ## Limitaciones
 
 * Solo estático; no valida alcanzabilidad ni explotabilidad. Los resultados son pistas, no hallazgos.
-* Solo Python; la resolución de llamadas con `ast` es conservadora (no resuelve despacho dinámico, callbacks, reflexión ni registros de herramientas).
-* El constructor solo emite aristas de invocación.
-* Guardrails y debilidades no evidentes no se extraen automáticamente.
-* No se afirma ninguna tasa de falsos positivos/negativos; no se ha medido ninguna.
+* Solo Python; la resolución de llamadas con `ast` es conservadora (sin despacho dinámico, callbacks, reflexión ni registros de herramientas).
+* El constructor solo emite aristas de invocación; los guardrails y las debilidades no evidentes no se extraen automáticamente.
+* No se ha medido ninguna tasa de falsos positivos/negativos ni se ha comparado con otras herramientas.
 
-Decisiones de diseño en `docs/decisions.md`; especificación en `docs/SPEC.md`.
+Más detalle en el README en inglés, `docs/SPEC.md`, `docs/decisions.md` y `docs/GITHUB.md`.
 
 ## Licencia
 

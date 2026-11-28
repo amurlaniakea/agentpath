@@ -10,7 +10,7 @@ Graph, derives and prioritises audit paths, and emits SARIF. No LLM, no network,
 LLM payload generation, multi-turn scenarios, sandboxed execution, dynamic validation, languages other than
 Python, automatic weakness discovery with an LLM, automatic guardrail extraction.
 
-## Data model (`agent-audit-kg/graph/1`)
+## Data model (`agentpath/graph/1`)
 
 * **Node**: `entity` (qualified name), `type`, `roles` (`entry` / `critical`), `attrs` (`file`, `line_start`, `line_end`, `params`, `critical_calls`).
 * **Edge**: `src`, `dst`, `kind` (`invocation` | `data_flow` | `control_flow`), `resolution`.
@@ -29,7 +29,7 @@ Python, automatic weakness discovery with an LLM, automatic guardrail extraction
 ## SARIF
 
 SARIF 2.1.0; one `result` per path; `codeFlows/threadFlows` follow the path; `ruleId` = highest-severity CWE on the path
-(or `AAKG-NO-WEAKNESS`); `level` from the highest severity (≥ 8 error, ≥ 5 warning, else note);
+(or `AGENTPATH-NO-WEAKNESS`); `level` from the highest severity (≥ 8 error, ≥ 5 warning, else note);
 `properties` carry priority, weaknesses, guardrails and `validated: false`.
 
 ## Phases and status (0.1.0)
@@ -50,7 +50,25 @@ SARIF 2.1.0; one `result` per path; `codeFlows/threadFlows` follow the path; `ru
 * Reduction, priority formula, zero denominators, cycles, depth and path-count limits.
 * SARIF validates against the SARIF 2.1.0 schema.
 
+## v0.2 additions
+
+| Item | Content | Status |
+|------|---------|--------|
+| 6 | HTML report (`--html`): counters, graph of reported paths, ranked table, details; offline, deterministic, CSP-hardened | done |
+| 7 | Trace overlay (`--trace`): JSONL events -> per-path `full/partial/none`; shown in SARIF (`properties.observed`) and HTML | done |
+| 8 | Rename to `agentpath`; legacy 0.1.x schema ids accepted | done |
+
+Acceptance: hostile node names cannot inject markup or script; CSP hashes match the inline blocks; report and SARIF are byte-identical across runs;
+a path split across sessions is never reported as `full`.
+
+## Roadmap (not committed)
+
+* More fixtures from the paper's Table II (needs the real code of the evaluated versions).
+* Optional YAML annotations; `data_flow` edges from a lightweight intra-procedural analysis.
+* A GitHub Action wrapper and a tested code-scanning upload.
+* Bridge to dynamic validation: consume the result of an *external* sandboxed run as evidence per path (no payload generation inside this repo).
+
 ## Not yet covered
 
-The other ten CVEs in the paper's Table II need the real code of the evaluated versions
+The other ten CVEs in the paper's Table II (all but the two with function-level detail) need the real code of the evaluated versions
 (Aider 0.86.3, MetaGPT 1.0.0, Roo-Code 3.51.1) to build fixtures; this is future work.

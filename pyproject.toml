@@ -3,15 +3,15 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agent-audit-kg"
+name = "agentpath"
 dynamic = ["version"]
-description = "Deterministic Audit Knowledge Graph and audit-path derivation for LLM agents (static, no LLM, SARIF output)"
+description = "Static, deterministic attack-path auditing for LLM agents: audit knowledge graph, ranked paths, SARIF and an offline HTML dashboard"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [{ name = "Pedro Sordo Martínez" }]
-keywords = ["llm", "agents", "security", "audit", "sarif", "knowledge-graph", "static-analysis"]
+keywords = ["llm", "agents", "ai-security", "audit", "attack-path", "sarif", "knowledge-graph", "static-analysis"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -24,14 +24,20 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/amurlaniakea/agentpath"
+Repository = "https://github.com/amurlaniakea/agentpath"
+Issues = "https://github.com/amurlaniakea/agentpath/issues"
+Changelog = "https://github.com/amurlaniakea/agentpath/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "jsonschema>=4"]
 
 [project.scripts]
-agent-audit-kg = "agent_audit_kg.cli:main"
+agentpath = "agentpath.cli:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "agent_audit_kg.__version__" }
+version = { attr = "agentpath.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

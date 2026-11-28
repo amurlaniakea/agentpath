@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "agentpath"
+abstract: "Static, deterministic attack-path auditing for LLM agents: audit knowledge graph, ranked entry-to-critical-operation paths, SARIF and an offline HTML dashboard."
+authors:
+  - family-names: "Sordo Martínez"
+    given-names: "Pedro"
+license: AGPL-3.0-or-later
+version: 0.2.0
+date-released: 2026-11-29
+repository-code: "https://github.com/amurlaniakea/agentpath"
+keywords: [llm-agents, security, sarif, attack-path, static-analysis]
+references:
+  - type: article
+    title: "AgentLens: Graph-guided Security Auditing for LLM-based Agents"
+    year: 2026
+    journal: "arXiv preprint arXiv:2611.34380"
+    url: "https://arxiv.org/abs/2611.34380"
+    authors:
+      - {family-names: "Lv", given-names: "Peizhuo"}
+      - {family-names: "Chen", given-names: "Tao"}
+      - {family-names: "Shi", given-names: "Mengya"}
+      - {family-names: "Lin", given-names: "Ziyu"}
+      - {family-names: "Chen", given-names: "Yuxuan"}
+      - {family-names: "Liang", given-names: "Ruigang"}
+      - {family-names: "Zhang", given-names: "Tianwei"}
+      - {family-names: "Dong", given-names: "Wei"}
+      - {family-names: "Wang", given-names: "XiaoFeng"}

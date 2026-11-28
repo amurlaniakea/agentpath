@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from agent_audit_kg.model import Edge, Graph, Node, Weakness
-from agent_audit_kg.paths import audit, derive_paths, drop_subpaths, group_paths, score_paths
+from agentpath.model import Edge, Graph, Node, Weakness
+from agentpath.paths import audit, derive_paths, drop_subpaths, group_paths, score_paths
 
 
 def load(root, name):

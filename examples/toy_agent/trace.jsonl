@@ -1,0 +1,6 @@
+{"session": "s1", "entity": "agent.Agent.handle_message"}
+{"session": "s1", "entity": "agent.Agent.extract_url"}
+{"session": "s1", "entity": "agent.Agent.fetch"}
+{"session": "s2", "entity": "agent.Agent.handle_message"}
+{"session": "s2", "entity": "agent.Agent.run_tool"}
+{"session": "s3", "entity": "agent.Agent.ghost"}

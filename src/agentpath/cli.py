@@ -14,8 +14,10 @@ from .annotations import AnnotationError, apply_annotations, load_annotations
 from .builder import build_graph
 from .model import Graph, GraphError
 from .paths import audit
+from .report import build_html
 from .sarif import dumps, sha256_text, to_sarif
 from .semgrep_import import import_semgrep
+from .trace import load_trace, observe_path, summarize
 
 
 def _common_graph_opts(p: argparse.ArgumentParser) -> None:
@@ -32,12 +34,14 @@ def _audit_opts(p: argparse.ArgumentParser) -> None:
     p.add_argument("--beta", type=float, default=0.3, help="path-length penalty weight (default 0.3)")
     p.add_argument("--min-weaknesses", type=int, default=1, help="min weaknesses for a path to be reported (default 1)")
     p.add_argument("--keep-subpaths", action="store_true", help="do not drop paths contained in longer paths")
+    p.add_argument("--trace", metavar="FILE", help="JSONL execution trace ({\"entity\": ..., \"session\": ...}); marks paths as observed")
+    p.add_argument("--html", metavar="FILE", help="also write a self-contained HTML report")
     p.add_argument("--print-hash", action="store_true", help="print the SHA-256 of the SARIF file to stdout")
 
 
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog="agent-audit-kg",
+        prog="agentpath",
         description="Deterministic Audit Knowledge Graph and audit-path derivation for LLM agents (static, no LLM, no execution).",
     )
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -93,8 +97,20 @@ def _run_audit(graph: Graph, args: argparse.Namespace) -> None:
         "maxDepth": args.max_depth, "maxPaths": args.max_paths, "alpha": args.alpha, "beta": args.beta,
         "minWeaknesses": args.min_weaknesses, "keepSubpaths": args.keep_subpaths,
     }
-    text = dumps(to_sarif(graph, res, params))
+    observations = trace_summary = None
+    if args.trace:
+        trace_summary = summarize(graph, load_trace(args.trace))
+        observations = {sp.nodes: observe_path(trace_summary, sp.nodes) for sp in res.paths}
+        print(
+            f"trace: {trace_summary.events} events, {len(trace_summary.sessions)} sessions, "
+            f"{trace_summary.unmatched_total} events outside the graph, "
+            f"{sum(1 for o in observations.values() if o.status == 'full')} paths fully observed",
+            file=sys.stderr,
+        )
+    text = dumps(to_sarif(graph, res, params, observations, trace_summary))
     Path(args.output).write_text(text, encoding="utf-8")
+    if args.html:
+        Path(args.html).write_text(build_html(graph, res, observations, trace_summary), encoding="utf-8")
     print(
         f"nodes={len(graph.nodes)} edges={len(graph.edges)} entries={len(graph.entries())} "
         f"critical={len(graph.criticals())} candidates={res.candidates} reported={len(res.paths)}"

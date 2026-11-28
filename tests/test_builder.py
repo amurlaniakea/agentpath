@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Pedro Sordo Martínez
-from agent_audit_kg.builder import build_graph
+from agentpath.builder import build_graph
 
 
 def write(tmp_path, rel, text):
@@ -93,7 +93,7 @@ def test_tool_decorator_sets_type(tmp_path):
 
 
 def test_build_is_deterministic(root):
-    from agent_audit_kg.sarif import dumps
+    from agentpath.sarif import dumps
     a = dumps(build_graph(root / "examples" / "toy_agent").to_dict())
     b = dumps(build_graph(root / "examples" / "toy_agent").to_dict())
     assert a == b

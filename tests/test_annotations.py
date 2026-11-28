@@ -2,8 +2,8 @@
 # Copyright (C) 2026 Pedro Sordo Martínez
 import pytest
 
-from agent_audit_kg.annotations import AnnotationError, apply_annotations, load_annotations
-from agent_audit_kg.builder import build_graph
+from agentpath.annotations import AnnotationError, apply_annotations, load_annotations
+from agentpath.builder import build_graph
 
 
 @pytest.fixture
@@ -56,3 +56,8 @@ def test_duplicate_weaknesses_not_added_twice(toy):
     apply_annotations(toy, ann)
     assert len(toy.weaknesses) == 1
     assert toy.weaknesses[0].category == "CWE-918"
+
+
+def test_legacy_annotation_schema_accepted(toy):
+    apply_annotations(toy, {"schema": "agent-audit-kg/annotations/1", "entries": ["agent.Agent.fetch"]})
+    assert toy.entries() == ["agent.Agent.fetch"]

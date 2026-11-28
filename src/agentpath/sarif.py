@@ -11,9 +11,10 @@ from typing import Any
 from . import __version__
 from .model import Graph
 from .paths import DerivationResult, ScoredPath
+from .trace import PathObservation, TraceSummary
 
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
-NO_WEAKNESS_RULE = "AAKG-NO-WEAKNESS"
+NO_WEAKNESS_RULE = "AGENTPATH-NO-WEAKNESS"
 _CWE_RE = re.compile(r"^CWE-(\d+)$")
 
 
@@ -63,7 +64,13 @@ def _step_message(graph: Graph, sp: ScoredPath, entity: str) -> str:
     return " | ".join(parts)
 
 
-def to_sarif(graph: Graph, result: DerivationResult, params: dict[str, Any] | None = None) -> dict[str, Any]:
+def to_sarif(
+    graph: Graph,
+    result: DerivationResult,
+    params: dict[str, Any] | None = None,
+    observations: dict[tuple[str, ...], PathObservation] | None = None,
+    trace: TraceSummary | None = None,
+) -> dict[str, Any]:
     categories = sorted({_primary_category(sp) for sp in result.paths})
     rules = []
     for cat in categories:
@@ -92,6 +99,9 @@ def to_sarif(graph: Graph, result: DerivationResult, params: dict[str, Any] | No
             f"weaknesses: {wsum}. Static candidate: reachability and exploitability are NOT validated."
         )
         fingerprint = hashlib.sha256("|".join(sp.nodes).encode("utf-8")).hexdigest()[:32]
+        props_extra: dict[str, Any] = {}
+        if observations is not None:
+            props_extra["observed"] = observations[sp.nodes].to_dict()
         results.append(
             {
                 "ruleId": cat,
@@ -111,7 +121,7 @@ def to_sarif(graph: Graph, result: DerivationResult, params: dict[str, Any] | No
                         ]
                     }
                 ],
-                "partialFingerprints": {"aakgPathHash/v1": fingerprint},
+                "partialFingerprints": {"agentpathHash/v1": fingerprint},
                 "properties": {
                     "entry": sp.entry,
                     "critical": sp.critical,
@@ -123,6 +133,7 @@ def to_sarif(graph: Graph, result: DerivationResult, params: dict[str, Any] | No
                     "weaknesses": [w.to_dict() | {"severity": w.effective_severity} for w in sp.weaknesses],
                     "guardrails": [g.to_dict() for g in sp.guardrails],
                     "validated": False,
+                    **props_extra,
                 },
             }
         )
@@ -135,6 +146,13 @@ def to_sarif(graph: Graph, result: DerivationResult, params: dict[str, Any] | No
     }
     if params:
         run_props["params"] = params
+    if trace is not None:
+        run_props["trace"] = {
+            "events": trace.events,
+            "sessions": len(trace.sessions),
+            "unmatchedEvents": trace.unmatched_total,
+            "unmatchedEntities": trace.unmatched,
+        }
     return {
         "$schema": SARIF_SCHEMA,
         "version": "2.1.0",
@@ -142,7 +160,7 @@ def to_sarif(graph: Graph, result: DerivationResult, params: dict[str, Any] | No
             {
                 "tool": {
                     "driver": {
-                        "name": "agent-audit-kg",
+                        "name": "agentpath",
                         "version": __version__,
                         "semanticVersion": __version__,
                         "rules": rules,

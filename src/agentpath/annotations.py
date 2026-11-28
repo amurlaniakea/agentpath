@@ -14,7 +14,8 @@ from typing import Any
 from .model import Graph, Guardrail, Weakness, normalize_category
 
 _ALLOWED_KEYS = {"schema", "entries", "critical", "weaknesses", "guardrails"}
-ANNOTATIONS_SCHEMA = "agent-audit-kg/annotations/1"
+ANNOTATIONS_SCHEMA = "agentpath/annotations/1"
+LEGACY_ANNOTATIONS_SCHEMAS = ("agent-audit-kg/annotations/1",)
 
 
 class AnnotationError(ValueError):
@@ -42,7 +43,7 @@ def apply_annotations(graph: Graph, ann: dict[str, Any], *, strict: bool = True)
     unknown = set(ann) - _ALLOWED_KEYS
     if unknown:
         raise AnnotationError(f"unknown annotation keys: {sorted(unknown)} (allowed: {sorted(_ALLOWED_KEYS)})")
-    if ann.get("schema", ANNOTATIONS_SCHEMA) != ANNOTATIONS_SCHEMA:
+    if ann.get("schema", ANNOTATIONS_SCHEMA) not in (ANNOTATIONS_SCHEMA, *LEGACY_ANNOTATIONS_SCHEMAS):
         raise AnnotationError(f"unsupported annotations schema {ann.get('schema')!r}")
 
     warnings: list[str] = []

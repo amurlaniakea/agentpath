@@ -11,7 +11,7 @@ each one is reversible. Review and overturn any of them.
 | D4 | Guardrails are **attached to paths, not used to prune them**. | The paper says guardrails affect feasibility but its derivation does not prune. Pruning is left to validation. |
 | D5 | `ast` only, Python only; the builder emits **invocation edges only**. Unresolved dynamic dispatch is a documented limit. | `data_flow`/`control_flow` edges are accepted in graph files and traversed. |
 | D6 | Standalone repository. | Positioning versus Agent Audit, Agent-BOM, AgentSecGraph and ClawAudit still needs a GitHub check (stars, licence, activity); not done. |
-| D7 | Name `agent-audit-kg` kept (provisional). | |
+| D7 | Name `agentpath` kept (provisional). | |
 
 Refinements made while implementing (not in the original spec):
 
@@ -23,3 +23,17 @@ Refinements made while implementing (not in the original spec):
   Consequence: a path ending at a critical node that continues to another critical node is dropped in favour of the longer one (use `--keep-subpaths` to keep both).
 * **D12 — determinism**: no timestamps, sorted keys, stable tie-breaking; results rounded to 9 decimals. A `partialFingerprint` per path is the SHA-256 of its node list.
 * **D13 — fixtures derived from the paper** (Fig. 1 and Fig. 4) use simplified entity names, no file paths, and collapse edges the paper omits. They are marked as hand-annotated in `meta`.
+
+## 0.2.0 decisions
+
+* **D14 — name: `agentpath`.** Chosen because it says what the tool derives (attack paths of agents), is short, and was free on PyPI
+  with no significant GitHub collision (checked 2026-11-28: only repos with ≤ 1 star). `agentlens` was discarded (it is the paper's name and
+  a 1000+ star repository exists). Availability can change and a free PyPI name is not reserved until something is published.
+  Schema ids moved to `agentpath/...`; files written by 0.1.x (`agent-audit-kg/...`) are still accepted.
+* **D15 — trace overlay is evidence, not validation.** *full / partial / none* only says that nodes were seen in a trace (full = in order within one session).
+  SARIF keeps `validated: false`; the HTML says so explicitly.
+* **D16 — offline analyser, no live monitoring.** A real-time monitor needs interception of the running agent, which is a different product
+  (an external witness/DFIR tool). `agentpath` only consumes recorded traces in a minimal JSONL format.
+* **D17 — HTML report hardening.** Escaping everywhere, inert JSON data + `textContent`, CSP with SHA-256 for the only inline script and style,
+  no inline event handlers or `style=` attributes, no external resources. Covered by tests with hostile node names.
+* **D18 — report graph shows only nodes on reported paths**, laid out by the earliest position of each node in any path (deterministic).
