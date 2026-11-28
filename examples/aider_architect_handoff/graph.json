@@ -1,0 +1,21 @@
+{
+  "schema": "agent-audit-kg/graph/1",
+  "meta": {
+    "source": "Hand-annotated from AgentLens (arXiv:2611.34380) Fig. 1; CVE-2026-10175",
+    "note": "Entity names simplified from the figure; file paths not verified"
+  },
+  "nodes": [
+    {"entity": "aider.ArchitectCoder.reply_completed", "type": "other", "roles": ["entry"], "attrs": {}},
+    {"entity": "aider.Coder.run", "type": "other", "roles": ["critical"], "attrs": {"note": "editor_coder.run in the figure"}}
+  ],
+  "edges": [
+    {"src": "aider.ArchitectCoder.reply_completed", "dst": "aider.Coder.run", "kind": "invocation", "resolution": "hand-annotated"}
+  ],
+  "weaknesses": [
+    {"entity": "aider.ArchitectCoder.reply_completed", "category": "CWE-693", "detail": "preproc=False bypasses validation of the Architect output"}
+  ],
+  "guardrails": [
+    {"entity": "aider.ArchitectCoder.reply_completed", "mechanism": "Empty check", "rule": "content must be non-empty and non-whitespace"},
+    {"entity": "aider.ArchitectCoder.reply_completed", "mechanism": "Human approval", "rule": "user must confirm 'Edit the files?'"}
+  ]
+}

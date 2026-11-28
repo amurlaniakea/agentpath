@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Pedro Sordo Martínez
+import pytest
+
+from agent_audit_kg.annotations import AnnotationError, apply_annotations, load_annotations
+from agent_audit_kg.builder import build_graph
+
+
+@pytest.fixture
+def toy(root):
+    return build_graph(root / "examples" / "toy_agent")
+
+
+def test_toy_annotations(root, toy):
+    warnings = apply_annotations(toy, load_annotations(root / "examples" / "toy_agent" / "annotations.json"))
+    assert warnings == []
+    assert toy.entries() == ["agent.Agent.handle_message"]
+    assert {w.category for w in toy.weaknesses} == {"CWE-918", "CWE-78"}
+    assert len(toy.guardrails) == 1
+
+
+def test_patterns_expand(toy):
+    apply_annotations(toy, {"entries": ["agent.Agent.*"]})
+    assert len(toy.entries()) == 4
+
+
+def test_unknown_entity_strict_vs_lenient(toy):
+    with pytest.raises(AnnotationError, match="no node matches"):
+        apply_annotations(toy, {"entries": ["nope.*"]})
+    warnings = apply_annotations(toy, {"entries": ["nope.*"]}, strict=False)
+    assert len(warnings) == 1
+
+
+def test_unknown_keys_rejected(toy):
+    with pytest.raises(AnnotationError, match="unknown annotation keys"):
+        apply_annotations(toy, {"entires": []})
+
+
+@pytest.mark.parametrize(
+    "ann",
+    [
+        {"weaknesses": [{"entity": "agent.Agent.fetch"}]},
+        {"weaknesses": [{"entity": "agent.Agent.fetch", "category": "CWE-20", "severity": 12}]},
+        {"guardrails": [{"entity": "agent.Agent.fetch", "mechanism": "m"}]},
+        {"entries": "agent.Agent.fetch"},
+    ],
+)
+def test_malformed_annotations(toy, ann):
+    with pytest.raises(AnnotationError):
+        apply_annotations(toy, ann)
+
+
+def test_duplicate_weaknesses_not_added_twice(toy):
+    ann = {"weaknesses": [{"entity": "agent.Agent.fetch", "category": "cwe918", "detail": "d"}] * 2}
+    apply_annotations(toy, ann)
+    apply_annotations(toy, ann)
+    assert len(toy.weaknesses) == 1
+    assert toy.weaknesses[0].category == "CWE-918"

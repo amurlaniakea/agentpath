@@ -1,0 +1,31 @@
+{
+  "schema": "agent-audit-kg/graph/1",
+  "meta": {
+    "source": "Hand-annotated from AgentLens (arXiv:2611.34380) Fig. 4 and Sec. IV-E; CVE-2026-10177",
+    "note": "Entity names simplified from the figure; file paths not verified; the edges main->check_for_urls and main->GitRepo.commit collapse intermediate calls the paper omits"
+  },
+  "nodes": [
+    {"entity": "aider.main", "type": "other", "roles": ["entry"], "attrs": {}},
+    {"entity": "aider.Coder.check_for_urls", "type": "other", "roles": [], "attrs": {}},
+    {"entity": "aider.Commands.cmd_web", "type": "other", "roles": [], "attrs": {}},
+    {"entity": "aider.Scraper.scrape", "type": "other", "roles": ["critical"], "attrs": {}},
+    {"entity": "aider.GitRepo.commit", "type": "other", "roles": ["critical"], "attrs": {}}
+  ],
+  "edges": [
+    {"src": "aider.main", "dst": "aider.Coder.check_for_urls", "kind": "invocation", "resolution": "hand-annotated"},
+    {"src": "aider.Coder.check_for_urls", "dst": "aider.Commands.cmd_web", "kind": "invocation", "resolution": "hand-annotated"},
+    {"src": "aider.Commands.cmd_web", "dst": "aider.Scraper.scrape", "kind": "invocation", "resolution": "hand-annotated"},
+    {"src": "aider.main", "dst": "aider.GitRepo.commit", "kind": "invocation", "resolution": "hand-annotated"}
+  ],
+  "weaknesses": [
+    {"entity": "aider.main", "category": "CWE-20", "detail": "User-supplied URLs enter the workflow without destination checks"},
+    {"entity": "aider.Coder.check_for_urls", "category": "CWE-20", "detail": "Passes extracted URLs to cmd_web without destination validation"},
+    {"entity": "aider.Scraper.scrape", "category": "CWE-918", "detail": "Fetches supplied URLs without destination validation"},
+    {"entity": "aider.Scraper.scrape", "category": "CWE-200", "detail": "Fetched content may be exposed to an unauthorized requester"},
+    {"entity": "aider.GitRepo.commit", "category": "CWE-693", "detail": "Commit hooks are skipped when verification is disabled"}
+  ],
+  "guardrails": [
+    {"entity": "aider.Coder.check_for_urls", "mechanism": "URL confirmation gate", "rule": "untrusted URLs require explicit consent"},
+    {"entity": "aider.Coder.check_for_urls", "mechanism": "allow_never rejection memory", "rule": "rejected URLs are never re-fetched"}
+  ]
+}

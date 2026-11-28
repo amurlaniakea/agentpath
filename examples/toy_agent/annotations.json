@@ -1,0 +1,10 @@
+{
+  "entries": ["agent.Agent.handle_message"],
+  "weaknesses": [
+    {"entity": "agent.Agent.fetch", "category": "CWE-918", "detail": "URL fetched without destination validation"},
+    {"entity": "agent.Agent.run_tool", "category": "CWE-78", "detail": "shell=True with model-influenced input"}
+  ],
+  "guardrails": [
+    {"entity": "agent.Agent.handle_message", "mechanism": "input length check", "rule": "message must be shorter than 4000 chars"}
+  ]
+}

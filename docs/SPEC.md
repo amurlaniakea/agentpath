@@ -1,0 +1,56 @@
+# Specification (MVP)
+
+## Goal
+
+CLI/library in Python that, given an agent's Python source and optional annotations, builds an Audit Knowledge
+Graph, derives and prioritises audit paths, and emits SARIF. No LLM, no network, no execution of the agent.
+
+## Out of scope
+
+LLM payload generation, multi-turn scenarios, sandboxed execution, dynamic validation, languages other than
+Python, automatic weakness discovery with an LLM, automatic guardrail extraction.
+
+## Data model (`agent-audit-kg/graph/1`)
+
+* **Node**: `entity` (qualified name), `type`, `roles` (`entry` / `critical`), `attrs` (`file`, `line_start`, `line_end`, `params`, `critical_calls`).
+* **Edge**: `src`, `dst`, `kind` (`invocation` | `data_flow` | `control_flow`), `resolution`.
+* **Weakness**: `entity`, `category` (usually `CWE-nnn`), `detail`, optional `severity` 0–10.
+* **Guardrail**: `entity`, `mechanism`, `rule`.
+* Canonical JSON: sorted keys, sorted collections, trailing newline.
+
+## Path algorithm
+
+1. Bounded DFS (simple paths) from entries to critical nodes.
+2. Filter by minimum number of weaknesses.
+3. Remove paths contained (contiguously) in longer paths; group by (entry, critical, weakness set) keeping the shortest.
+4. `priority = α·V̂ − β·L̂` (α = 0.7, β = 0.3), normalised by the maximum over retained paths; zero denominator → 0.
+5. Attach weaknesses and guardrails of each path's nodes.
+
+## SARIF
+
+SARIF 2.1.0; one `result` per path; `codeFlows/threadFlows` follow the path; `ruleId` = highest-severity CWE on the path
+(or `AAKG-NO-WEAKNESS`); `level` from the highest severity (≥ 8 error, ≥ 5 warning, else note);
+`properties` carry priority, weaknesses, guardrails and `validated: false`.
+
+## Phases and status (0.1.0)
+
+| Phase | Content | Status |
+|-------|---------|--------|
+| 1 | Graph schema, JSON (de)serialisation, validation | done |
+| 2 | `ast` builder (functions, methods, direct calls, imports, critical-call catalogue) | done, limits documented |
+| 3 | Path derivation, reduction, prioritisation | done |
+| 4 | SARIF exporter, deterministic | done, validated against the official schema in tests when available |
+| 5 | Annotations (JSON) and Semgrep JSON import | done |
+
+## Acceptance tests
+
+* Aider SSRF fixture (paper Fig. 4, CVE-2026-10177): `main → check_for_urls → cmd_web → scrape` is derived and ranked first.
+* Architect→editor hand-off fixture (paper Fig. 1, CVE-2026-10175).
+* Determinism: same input → same SARIF bytes (also across different checkout paths).
+* Reduction, priority formula, zero denominators, cycles, depth and path-count limits.
+* SARIF validates against the SARIF 2.1.0 schema.
+
+## Not yet covered
+
+The other ten CVEs in the paper's Table II need the real code of the evaluated versions
+(Aider 0.86.3, MetaGPT 1.0.0, Roo-Code 3.51.1) to build fixtures; this is future work.
