@@ -1,0 +1,17 @@
+{
+  "schema": "agentpath/annotations/1",
+  "entries": ["aider.main.main"],
+  "critical": ["aider.scrape.Scraper.scrape"],
+  "edges": [
+    {"src": "aider.main.main", "dst": "aider.coders.base_coder.Coder.run", "kind": "invocation"}
+  ],
+  "weaknesses": [
+    {"entity": "aider.main.main", "category": "CWE-20", "detail": "User-supplied URLs enter the workflow without destination checks"},
+    {"entity": "aider.coders.base_coder.Coder.check_for_urls", "category": "CWE-20", "detail": "Passes extracted URLs to cmd_web without destination validation"},
+    {"entity": "aider.scrape.Scraper.scrape", "category": "CWE-918", "detail": "Fetches supplied URLs without destination validation"},
+    {"entity": "aider.scrape.Scraper.scrape", "category": "CWE-200", "detail": "Fetched content may be exposed to an unauthorized requester"}
+  ],
+  "guardrails": [
+    {"entity": "aider.coders.base_coder.Coder.check_for_urls", "mechanism": "URL confirmation gate", "rule": "untrusted URLs require explicit consent"}
+  ]
+}

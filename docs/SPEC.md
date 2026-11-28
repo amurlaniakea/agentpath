@@ -61,9 +61,17 @@ SARIF 2.1.0; one `result` per path; `codeFlows/threadFlows` follow the path; `ru
 Acceptance: hostile node names cannot inject markup or script; CSP hashes match the inline blocks; report and SARIF are byte-identical across runs;
 a path split across sessions is never reported as `full`.
 
+## v0.3 additions
+
+| Item | Content | Status |
+|------|---------|--------|
+| 9 | Manual `edges` in annotations (bridge unresolved calls) | done |
+| 10 | Real-code check on Aider 0.86.3.dev: paper's SSRF chain recovered and ranked first | done (optional test) |
+
 ## Roadmap (not committed)
 
-* More fixtures from the paper's Table II (needs the real code of the evaluated versions).
+* More real-code fixtures from the paper's Table II: MetaGPT (Python) is feasible; Cline, Roo-Code (TypeScript) and Goose (Rust) are out of scope for a Python-only builder.
+* Option to restrict critical nodes to annotated ones (reduces noise on large codebases).
 * Optional YAML annotations; `data_flow` edges from a lightweight intra-procedural analysis.
 * A GitHub Action wrapper and a tested code-scanning upload.
 * Bridge to dynamic validation: consume the result of an *external* sandboxed run as evidence per path (no payload generation inside this repo).

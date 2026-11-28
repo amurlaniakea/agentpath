@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+* Annotations accept **manual `edges`** (exact qualified names) to bridge calls the static builder cannot resolve (factories, dynamic dispatch, callbacks). They are marked `resolution: "annotated"`.
+* **Real-code check on Aider** (`examples/aider_real`, optional test via `AGENTPATH_AIDER_SRC`): on a `0.86.3.dev` checkout (764 nodes, 1071 edges, ~0.5 s) the call chain of the paper's SSRF case is recovered from the code and ranked first. Entry, weaknesses and one bridge edge were annotated by hand; see the README in that folder for exactly what was automatic.
+
 ## 0.2.0
 
 * **Renamed to `agentpath`** (package, CLI, SARIF tool name, schema ids). Files from 0.1.x are still accepted.

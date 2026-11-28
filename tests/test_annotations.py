@@ -61,3 +61,32 @@ def test_duplicate_weaknesses_not_added_twice(toy):
 def test_legacy_annotation_schema_accepted(toy):
     apply_annotations(toy, {"schema": "agent-audit-kg/annotations/1", "entries": ["agent.Agent.fetch"]})
     assert toy.entries() == ["agent.Agent.fetch"]
+
+
+def test_manual_edges_bridge_unresolved_calls(toy):
+    ann = {"edges": [{"src": "agent.Agent.extract_url", "dst": "agent.Agent.run_tool"}]}
+    apply_annotations(toy, ann)
+    apply_annotations(toy, ann)  # idempotent
+    added = [e for e in toy.edges if e.resolution == "annotated"]
+    assert [(e.src, e.dst, e.kind) for e in added] == [("agent.Agent.extract_url", "agent.Agent.run_tool", "invocation")]
+
+
+@pytest.mark.parametrize(
+    "ann, msg",
+    [
+        ({"edges": [{"src": "agent.Agent.fetch"}]}, "required"),
+        ({"edges": [{"src": "agent.Agent.fetch", "dst": "agent.Agent.run_tool", "kind": "teleport"}]}, "unknown kind"),
+        ({"edges": [{"src": "agent.Agent.fetch", "dst": "nope"}]}, "unknown node"),
+        ({"edges": [{"src": "agent.Agent.*", "dst": "agent.Agent.run_tool"}]}, "no patterns"),
+    ],
+)
+def test_manual_edge_errors(toy, ann, msg):
+    with pytest.raises(AnnotationError, match=msg):
+        apply_annotations(toy, ann)
+
+
+def test_lenient_mode_warns_on_unknown_edge_nodes_but_keeps_format_errors_fatal(toy):
+    warnings = apply_annotations(toy, {"edges": [{"src": "agent.Agent.fetch", "dst": "nope"}]}, strict=False)
+    assert len(warnings) == 1 and "unknown node" in warnings[0]
+    with pytest.raises(AnnotationError):
+        apply_annotations(toy, {"edges": [{"src": "x"}]}, strict=False)

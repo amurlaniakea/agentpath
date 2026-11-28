@@ -11,9 +11,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .model import Graph, Guardrail, Weakness, normalize_category
+from .model import EDGE_KINDS, Edge, Graph, Guardrail, Weakness, normalize_category
 
-_ALLOWED_KEYS = {"schema", "entries", "critical", "weaknesses", "guardrails"}
+_ALLOWED_KEYS = {"schema", "entries", "critical", "edges", "weaknesses", "guardrails"}
 ANNOTATIONS_SCHEMA = "agentpath/annotations/1"
 LEGACY_ANNOTATIONS_SCHEMAS = ("agent-audit-kg/annotations/1",)
 
@@ -68,6 +68,24 @@ def apply_annotations(graph: Graph, ann: dict[str, Any], *, strict: bool = True)
                 node = graph.nodes[ent]
                 if role not in node.roles:
                     node.roles.append(role)
+
+    # Manual edges bridge calls the static builder cannot resolve (factories, dynamic dispatch, callbacks).
+    for i, e in enumerate(ann.get("edges", [])):
+        if not isinstance(e, dict) or not {"src", "dst"} <= set(e):
+            raise AnnotationError(f"edges[{i}]: 'src' and 'dst' are required")
+        kind = e.get("kind", "invocation")
+        if kind not in EDGE_KINDS:
+            raise AnnotationError(f"edges[{i}]: unknown kind {kind!r} (allowed: {EDGE_KINDS})")
+        missing = [x for x in (e["src"], e["dst"]) if x not in graph.nodes]
+        if missing:
+            msg = f"edges[{i}]: unknown node(s) {missing} (edges need exact qualified names, no patterns)"
+            if strict:
+                raise AnnotationError(msg)
+            warnings.append(msg)
+            continue
+        new_e = Edge(e["src"], e["dst"], kind, "annotated")
+        if not any((x.src, x.dst, x.kind) == (new_e.src, new_e.dst, new_e.kind) for x in graph.edges):
+            graph.edges.append(new_e)
 
     for i, w in enumerate(ann.get("weaknesses", [])):
         if not isinstance(w, dict) or "entity" not in w or "category" not in w:

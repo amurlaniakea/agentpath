@@ -37,3 +37,13 @@ Refinements made while implementing (not in the original spec):
 * **D17 — HTML report hardening.** Escaping everywhere, inert JSON data + `textContent`, CSP with SHA-256 for the only inline script and style,
   no inline event handlers or `style=` attributes, no external resources. Covered by tests with hostile node names.
 * **D18 — report graph shows only nodes on reported paths**, laid out by the earliest position of each node in any path (deterministic).
+
+## 0.3.0 decisions
+
+* **D19 — manual edges instead of guessing receiver types.** Real code showed the builder cannot resolve `coder = Coder.create(...); coder.run()`
+  (factory + non-unique method name). Instead of adding heuristics that would create false edges, annotations may declare bridge edges explicitly.
+  They are visible in the graph (`resolution: "annotated"`), exact names only.
+* **D20 — real-code result is reported with its provenance.** What was derived from code and what was annotated from the paper is spelled out in `examples/aider_real/README.md`.
+  Not checked: whether the evaluated weakness still exists in that checkout.
+* **D21 — known noise source.** The critical-call catalogue is deliberately broad (140 critical nodes in Aider). Severity-based ranking pushes weak candidates down, but
+  an entry with its own weakness makes every reachable critical node a reportable path. A way to restrict criticals to annotated ones is a candidate for the roadmap.
