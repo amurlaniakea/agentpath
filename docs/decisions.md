@@ -55,3 +55,13 @@ Refinements made while implementing (not in the original spec):
   and the HTML says "reached via an AMBIGUOUS call link". Measured on MetaGPT: reach grows with the limit, but so do false paths (verified example in `examples/metagpt_real`).
 * **D24 — a documented failure is part of the deliverable.** MetaGPT shows the builder's false-negative side; it is kept as a README and an optional test rather than hidden.
 * **D25 — priority is relative.** With a single reported path, `α·V̂ − β·L̂` is always `α − β` (0.4 with the defaults); compare priorities only within one report.
+
+## 0.5.0 decisions
+
+* **D26 — composite Action installing from `github.action_path`.** No PyPI release is needed; the action version is the repository tag.
+* **D27 — inputs only via environment variables.** Interpolating `${{ inputs.* }}` into a shell script allows command injection; the Action passes them through `env`
+  and builds the argument list in bash (tested locally with a hostile path).
+* **D28 — `--uri-prefix` instead of guessing the repository root.** The scan root's location inside the repository is a fact of the workflow, so the Action computes it
+  and the CLI takes it explicitly. Absolute prefixes and `..` are rejected.
+* **D29 — action versions pinned one major behind the newest** (`checkout`/`setup-python`/`upload-artifact` v6, `codeql-action` v4) at the time of writing; bump deliberately.
+* **D30 — the demo workflow is manual (`workflow_dispatch`)** so that the deliberately vulnerable toy example never creates alerts on its own.

@@ -38,6 +38,9 @@ def _common_graph_opts(p: argparse.ArgumentParser, *, builds: bool = False) -> N
 
 def _audit_opts(p: argparse.ArgumentParser) -> None:
     p.add_argument("-o", "--output", required=True, metavar="FILE", help="SARIF output file")
+    p.add_argument("--uri-prefix", default="", metavar="DIR",
+                   help="directory of the scan root relative to the repository root; prepended to SARIF file paths "
+                        "(needed for GitHub code scanning when scanning a subdirectory)")
     p.add_argument("--max-depth", type=int, default=12, help="max nodes per path (default 12)")
     p.add_argument("--max-paths", type=int, default=10_000, help="max candidate paths (default 10000)")
     p.add_argument("--alpha", type=float, default=0.7, help="weakness-severity weight (default 0.7)")
@@ -108,7 +111,7 @@ def _run_audit(graph: Graph, args: argparse.Namespace) -> None:
     )
     params = {
         "maxDepth": args.max_depth, "maxPaths": args.max_paths, "alpha": args.alpha, "beta": args.beta,
-        "minWeaknesses": args.min_weaknesses, "keepSubpaths": args.keep_subpaths,
+        "minWeaknesses": args.min_weaknesses, "keepSubpaths": args.keep_subpaths, "uriPrefix": args.uri_prefix,
     }
     observations = trace_summary = None
     if args.trace:
@@ -120,7 +123,7 @@ def _run_audit(graph: Graph, args: argparse.Namespace) -> None:
             f"{sum(1 for o in observations.values() if o.status == 'full')} paths fully observed",
             file=sys.stderr,
         )
-    text = dumps(to_sarif(graph, res, params, observations, trace_summary))
+    text = dumps(to_sarif(graph, res, params, observations, trace_summary, args.uri_prefix))
     Path(args.output).write_text(text, encoding="utf-8")
     if args.html:
         Path(args.html).write_text(build_html(graph, res, observations, trace_summary), encoding="utf-8")

@@ -76,11 +76,19 @@ a path split across sessions is never reported as `full`.
 | 12 | `--ambiguous-limit`: opt-in over-approximation + per-path hop confidence (SARIF + HTML) | done |
 | 13 | MetaGPT exploration documenting dynamic-dispatch limits (optional test) | done |
 
+## v0.5 additions
+
+| Item | Content | Status |
+|------|---------|--------|
+| 14 | `--uri-prefix`: repository-relative SARIF paths | done, tested |
+| 15 | Composite GitHub Action + manual demo workflow | scan step and workflow syntax tested locally; **upload to GitHub not yet verified** |
+
 ## Roadmap (not committed)
 
 * More real-code fixtures from the paper's Table II: MetaGPT (Python) is feasible; Cline, Roo-Code (TypeScript) and Goose (Rust) are out of scope for a Python-only builder.
 * Optional YAML annotations; `data_flow` edges from a lightweight intra-procedural analysis.
-* A GitHub Action wrapper and a tested code-scanning upload.
+* Confirm the code-scanning upload on a real runner; publish the Action to the Marketplace if desired.
+* Annotation-based type resolution (class-level type hints) to cut false negatives on dynamically dispatched frameworks.
 * Bridge to dynamic validation: consume the result of an *external* sandboxed run as evidence per path (no payload generation inside this repo).
 
 ## Not yet covered

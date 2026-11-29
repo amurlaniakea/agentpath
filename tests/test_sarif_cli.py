@@ -168,3 +168,39 @@ def test_ambiguous_hops_are_reported_in_sarif_and_html(tmp_path):
     assert len(res) == 1
     assert res[0]["properties"]["edgeResolutions"] == ["ambiguous"] and res[0]["properties"]["ambiguousEdges"] == 1
     assert "AMBIGUOUS call link" in (tmp_path / "on.html").read_text(encoding="utf-8")
+
+
+def _uris(path):
+    r = json.loads(path.read_text(encoding="utf-8"))["runs"][0]["results"]
+    out = set()
+    for x in r:
+        out.add(x["locations"][0]["physicalLocation"]["artifactLocation"]["uri"])
+        for loc in x["codeFlows"][0]["threadFlows"][0]["locations"]:
+            out.add(loc["location"]["physicalLocation"]["artifactLocation"]["uri"])
+    return out, [x["partialFingerprints"] for x in r]
+
+
+@pytest.mark.parametrize("prefix, expected", [("examples/toy_agent", "examples/toy_agent/agent.py"),
+                                              ("./examples\\toy_agent/", "examples/toy_agent/agent.py"),
+                                              (".", "agent.py"), ("", "agent.py")])
+def test_uri_prefix_makes_paths_repo_relative(root, tmp_path, prefix, expected):
+    src = root / "examples" / "toy_agent"
+    out = tmp_path / "o.sarif"
+    assert run(["scan", src, "--annotations", src / "annotations.json", "--uri-prefix", prefix, "-o", out]) == 0
+    uris, _ = _uris(out)
+    assert uris == {expected}
+
+
+def test_uri_prefix_does_not_change_fingerprints(root, tmp_path):
+    src = root / "examples" / "toy_agent"
+    a, b = tmp_path / "a.sarif", tmp_path / "b.sarif"
+    run(["scan", src, "--annotations", src / "annotations.json", "-o", a])
+    run(["scan", src, "--annotations", src / "annotations.json", "--uri-prefix", "x/y", "-o", b])
+    assert _uris(a)[1] == _uris(b)[1]
+
+
+@pytest.mark.parametrize("bad", ["../escape", "a/../b", "/abs/path"])
+def test_bad_uri_prefix_exit_code_2(root, tmp_path, capsys, bad):
+    src = root / "examples" / "toy_agent"
+    assert run(["scan", src, "--annotations", src / "annotations.json", "--uri-prefix", bad, "-o", tmp_path / "o.sarif"]) == 2
+    assert "uri-prefix" in capsys.readouterr().err

@@ -8,7 +8,7 @@ derives and ranks the paths that lead from attacker-controllable entry points to
 (shell, filesystem, network, SQL, deserialisation…), and exports **SARIF 2.1.0** plus an **offline HTML dashboard**.
 Deterministic, no LLM calls, no network, never executes the audited agent.
 
-> **Status: alpha (0.4.0).** It produces ranked *candidate* paths for review. It does **not** prove that a path is
+> **Status: alpha (0.5.0).** It produces ranked *candidate* paths for review. It does **not** prove that a path is
 > reachable or exploitable: every SARIF result carries `"validated": false`. No detection rates are claimed.
 
 ## Why
@@ -111,16 +111,31 @@ operations are auto-detected from a small catalogue (`subprocess.*`, `eval`, `ex
 
 Guardrails are **attached** to each path for the reviewer; they do **not** prune paths.
 
-## GitHub code scanning
+## GitHub Action and code scanning
 
 ```yaml
-- run: agentpath scan . --annotations agentpath.annotations.json -o agentpath.sarif
-- uses: github/codeql-action/upload-sarif@v4   # check the current major version
-  with: { sarif_file: agentpath.sarif }
+permissions:
+  contents: read
+  security-events: write          # needed to upload SARIF to code scanning
+steps:
+  - uses: actions/checkout@v6
+  - uses: amurlaniakea/agentpath@v0.5.0
+    with:
+      path: .                                   # directory with the agent's Python code
+      annotations: agentpath.annotations.json   # entries are required to get any path
+      html: agentpath-report.html               # optional: also uploaded as a workflow artifact
 ```
 
-Results from `scan` carry file/line locations for each node. (The SARIF is validated against the official 2.1.0 schema in
-the tests; uploading to GitHub code scanning has not been tested by the author yet.)
+Inputs: `path`, `annotations`, `output`, `html`, `min-weaknesses`, `extra-args` (e.g. `--no-auto-critical`), `upload` (`true`/`false`),
+`category`, `python-version`. Workflow inputs reach the shell only through environment variables.
+
+* Entity names in the annotations are **relative to the scan path** (scanning `src/` makes `app.agent.run`, not `src.app.agent.run`).
+* When `path` is a subdirectory, the Action passes `--uri-prefix` so SARIF file paths are relative to the repository root, as code scanning requires.
+  Use `--uri-prefix` yourself if you call the CLI on a subdirectory.
+* Only `scan` results carry file/line locations. A hand-written graph (`audit`) without `file`/`line_start` attributes cannot be shown in code scanning.
+* Code scanning is free on public repositories; private ones need GitHub Advanced Security.
+* **Verification status:** the Action's scan step, the URI handling and the workflows' syntax (actionlint) are tested locally; the upload to GitHub has to be
+  confirmed on a real runner. Run the manual workflow **code-scanning-demo** (Actions tab → *Run workflow*): it scans the toy example and uploads two demo alerts.
 
 ## Large or dynamically dispatched codebases
 

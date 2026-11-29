@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+* **GitHub Action** (`action.yml`, composite): installs agentpath, scans, optionally uploads the SARIF to code scanning and the HTML report as an artifact.
+  Inputs reach the shell only through environment variables. Manual demo workflow `code-scanning-demo`.
+* `--uri-prefix DIR`: SARIF file paths relative to the repository root when scanning a subdirectory (previously they were relative to the scan root, which code scanning cannot map).
+* CI and Action dependencies updated (`checkout`/`setup-python`/`upload-artifact` v6, `codeql-action` v4) and `permissions: contents: read` set.
+* 93 tests. Not yet verified: the upload to GitHub on a real runner (use the demo workflow).
+
 ## 0.4.0
 
 * `--no-auto-critical` (build/scan): only nodes listed under `critical` in the annotations are critical. On Aider this takes the report from 22 paths to the single SSRF chain.

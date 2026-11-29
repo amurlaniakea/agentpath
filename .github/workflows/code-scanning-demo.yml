@@ -1,0 +1,20 @@
+# Manual demo of the agentpath Action: scans the deliberately vulnerable toy agent in examples/ and uploads the SARIF
+# to code scanning. Run it once (Actions tab -> "code-scanning-demo" -> Run workflow) to verify the integration end to end.
+# It creates two demo alerts (CWE-918, CWE-78) in the Security tab; dismiss them as "used in tests" afterwards.
+name: code-scanning-demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./
+        with:
+          path: examples/toy_agent
+          annotations: examples/toy_agent/annotations.json
+          html: agentpath-demo-report.html
+          category: agentpath-demo

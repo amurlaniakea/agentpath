@@ -1,0 +1,90 @@
+name: "agentpath"
+description: "Static attack-path audit for LLM agents (Python): ranked entry-to-critical-operation paths as SARIF, optional HTML report and code-scanning upload."
+author: "Pedro Sordo Martínez"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  path:
+    description: "Directory with the agent's Python code, relative to the workspace."
+    default: "."
+  annotations:
+    description: "JSON annotations file (entries, critical, edges, weaknesses, guardrails), relative to the workspace. Entry points are required to get any path."
+    default: ""
+  output:
+    description: "SARIF output file."
+    default: "agentpath.sarif"
+  html:
+    description: "If set, also write an HTML report to this file and upload it as a workflow artifact."
+    default: ""
+  min-weaknesses:
+    description: "Minimum number of weaknesses for a path to be reported."
+    default: "1"
+  extra-args:
+    description: "Extra arguments passed verbatim to 'agentpath scan' (for example: --no-auto-critical)."
+    default: ""
+  upload:
+    description: "Upload the SARIF to GitHub code scanning ('true' or 'false'). Needs 'security-events: write' and, for private repositories, GitHub Advanced Security."
+    default: "true"
+  category:
+    description: "Code-scanning category (distinguishes several scans in one repository)."
+    default: "agentpath"
+  python-version:
+    description: "Python version used to run agentpath."
+    default: "3.12"
+
+outputs:
+  sarif:
+    description: "Path of the SARIF file."
+    value: ${{ steps.scan.outputs.sarif }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install agentpath
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: python -m pip install --quiet "$ACTION_PATH"
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        IN_PATH: ${{ inputs.path }}
+        IN_ANN: ${{ inputs.annotations }}
+        IN_OUT: ${{ inputs.output }}
+        IN_HTML: ${{ inputs.html }}
+        IN_MIN: ${{ inputs.min-weaknesses }}
+        IN_EXTRA: ${{ inputs.extra-args }}
+      run: |
+        set -euo pipefail
+        # Inputs reach the shell only through environment variables (never interpolated into the script).
+        target="$(python -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$IN_PATH")"
+        prefix="$(python -c 'import os,sys; print(os.path.relpath(sys.argv[1], os.path.realpath(sys.argv[2])))' "$target" "$GITHUB_WORKSPACE")"
+        [ "$prefix" = "." ] && prefix=""
+        args=(scan "$target" -o "$IN_OUT" --min-weaknesses "$IN_MIN" --uri-prefix "$prefix")
+        [ -n "$IN_ANN" ] && args+=(--annotations "$IN_ANN")
+        [ -n "$IN_HTML" ] && args+=(--html "$IN_HTML")
+        read -r -a extra <<< "$IN_EXTRA"
+        agentpath "${args[@]}" "${extra[@]}"
+        echo "sarif=$IN_OUT" >> "$GITHUB_OUTPUT"
+
+    - name: Upload SARIF to code scanning
+      if: ${{ inputs.upload == 'true' }}
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ inputs.output }}
+        category: ${{ inputs.category }}
+
+    - name: Upload HTML report
+      if: ${{ inputs.html != '' }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: agentpath-report
+        path: ${{ inputs.html }}

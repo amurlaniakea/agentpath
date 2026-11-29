@@ -12,3 +12,4 @@ venv/
 tests/sarif-schema-2.1.0.json
 /report*.html
 /out*.sarif
+/*.html

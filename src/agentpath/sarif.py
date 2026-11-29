@@ -34,7 +34,18 @@ def _primary_category(sp: ScoredPath) -> str:
     return best.category
 
 
-def _location(graph: Graph, entity: str, message: str | None = None) -> dict[str, Any]:
+def normalize_uri_prefix(prefix: str) -> str:
+    """Normalise a repo-relative directory prefix ('./a\\b/' -> 'a/b'). Absolute paths and '..' are rejected."""
+    p = prefix.strip().replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    p = p.strip("/") if p not in ("", ".") else ""
+    if prefix.strip().startswith("/") or ".." in p.split("/"):
+        raise ValueError("--uri-prefix must be a relative path without '..' (use the scan root's path inside the repository)")
+    return p
+
+
+def _location(graph: Graph, entity: str, message: str | None = None, uri_prefix: str = "") -> dict[str, Any]:
     node = graph.nodes[entity]
     loc: dict[str, Any] = {
         "logicalLocations": [{"name": entity.split(".")[-1], "fullyQualifiedName": entity, "kind": "function"}]
@@ -45,7 +56,7 @@ def _location(graph: Graph, entity: str, message: str | None = None) -> dict[str
         if isinstance(a.get("line_end"), int):
             region["endLine"] = a["line_end"]
         loc["physicalLocation"] = {
-            "artifactLocation": {"uri": a["file"], "uriBaseId": "%SRCROOT%"},
+            "artifactLocation": {"uri": f"{uri_prefix}/{a['file']}" if uri_prefix else a["file"], "uriBaseId": "%SRCROOT%"},
             "region": region,
         }
     if message:
@@ -70,7 +81,9 @@ def to_sarif(
     params: dict[str, Any] | None = None,
     observations: dict[tuple[str, ...], PathObservation] | None = None,
     trace: TraceSummary | None = None,
+    uri_prefix: str = "",
 ) -> dict[str, Any]:
+    uri_prefix = normalize_uri_prefix(uri_prefix)
     categories = sorted({_primary_category(sp) for sp in result.paths})
     rules = []
     for cat in categories:
@@ -112,13 +125,13 @@ def to_sarif(
                 "ruleIndex": rule_index[cat],
                 "level": _level(sp),
                 "message": {"text": text},
-                "locations": [_location(graph, sp.critical)],
+                "locations": [_location(graph, sp.critical, uri_prefix=uri_prefix)],
                 "codeFlows": [
                     {
                         "threadFlows": [
                             {
                                 "locations": [
-                                    {"location": _location(graph, e, _step_message(graph, sp, e)), "nestingLevel": 0}
+                                    {"location": _location(graph, e, _step_message(graph, sp, e), uri_prefix), "nestingLevel": 0}
                                     for e in sp.nodes
                                 ]
                             }
