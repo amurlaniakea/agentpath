@@ -2,4 +2,4 @@
 # Copyright (C) 2026 Pedro Sordo Martínez
 """agentpath: deterministic Audit Knowledge Graph and audit-path derivation for LLM agents."""
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

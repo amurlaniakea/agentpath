@@ -6,11 +6,12 @@ Scope (see docs/decisions.md):
 * nodes are module-level functions and methods (nested functions are folded into their parent);
 * only *invocation* edges are emitted; calls are resolved statically and conservatively;
 * call targets are resolved, in order, by: ``self.m`` in the same class, **declared types** (class-level / ``self.x: T``
-  annotations, ``self.x = Cls(...)``, parameter annotations, ``x = Cls(...)``; inherited methods included), imports and
-  local names, and finally a project-unique method name;
-* opt-in over-approximations (always marked on the edge): ``typed_overrides`` (subclass overrides of a typed receiver) and
+  annotations, ``self.x = Cls(...)``, parameter annotations, ``x = Cls(...)``, return annotations / ``return cls(...)`` of
+  the called function, ``await``; inherited methods included), imports and local names, and finally a project-unique method name;
+* opt-in over-approximations (always marked on the edge): ``typed_overrides`` (subclass overrides of a typed receiver),
+  ``factory_returns`` (an unannotated classmethod/staticmethod is assumed to return its own class) and
   ``ambiguous_limit`` (method name shared by 2..N methods);
-* reflection, callbacks, factories (``Cls.create()``) and registry-based tool lookup are NOT resolved;
+* reflection, callbacks and registry-based tool lookup are NOT resolved;
 * "critical" roles are auto-detected from a small catalogue of dangerous calls.
 """
 from __future__ import annotations
@@ -67,7 +68,10 @@ class _Fn:
     params: list[str]
     decorators: list[str]
     calls: list[ast.Call] = field(default_factory=list)
-    local_types: dict[str, tuple[str, ast.expr]] = field(default_factory=dict)  # name -> ("ann"|"ctor", expr)
+    local_types: dict[str, tuple[str, ast.expr]] = field(default_factory=dict)  # name -> ("ann", annotation) | ("call", Call/Await)
+    returns: ast.expr | None = None                                             # return annotation
+    return_values: list[ast.expr] = field(default_factory=list)                # own `return <expr>` values (nested defs excluded)
+    is_factory_kind: bool = False                                               # classmethod / staticmethod
 
 
 def dotted(expr: ast.AST) -> str | None:
@@ -95,6 +99,20 @@ def _iter_py(root: Path, excludes: Iterable[str]) -> list[Path]:
         if any(part in ex for part in rel.parts[:-1]):
             continue
         out.append(p)
+    return out
+
+
+def _own_returns(stmts: list[ast.stmt]) -> list[ast.expr]:
+    """Values of the ``return`` statements of a function body, not descending into nested functions, lambdas or classes."""
+    out: list[ast.expr] = []
+    stack: list[ast.AST] = list(stmts)
+    while stack:
+        n = stack.pop()
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        if isinstance(n, ast.Return) and n.value is not None:
+            out.append(n.value)
+        stack.extend(ast.iter_child_nodes(n))
     return out
 
 
@@ -127,7 +145,9 @@ def _collect(body: list[ast.stmt], module: str, cls: str | None, file: str, out:
                 qname=qname, module=module, cls=cls, name=stmt.name, file=file,
                 line_start=stmt.lineno, line_end=getattr(stmt, "end_lineno", stmt.lineno) or stmt.lineno,
                 params=params, decorators=[d for d in (dotted(x.func if isinstance(x, ast.Call) else x) for x in stmt.decorator_list) if d],
+                returns=stmt.returns, return_values=_own_returns(stmt.body),
             )
+            fn.is_factory_kind = any(d.split(".")[-1] in ("classmethod", "staticmethod") for d in fn.decorators)
             for x in allargs:
                 if x.annotation is not None and x.arg not in ("self", "cls"):
                     fn.local_types[x.arg] = ("ann", x.annotation)
@@ -141,12 +161,13 @@ def _collect(body: list[ast.stmt], module: str, cls: str | None, file: str, out:
                             fn.local_types[n.target.id] = ("ann", n.annotation)
                         elif owner is not None and (attr := _self_attr(n.target)):
                             owner.fields.setdefault(attr, n.annotation)
-                    elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Call):
+                    elif isinstance(n, ast.Assign) and isinstance(n.value, (ast.Call, ast.Await)):
+                        inner = n.value.value if isinstance(n.value, ast.Await) else n.value
                         for t in n.targets:
                             if isinstance(t, ast.Name):
-                                fn.local_types.setdefault(t.id, ("ctor", n.value.func))
-                            elif owner is not None and (attr := _self_attr(t)):
-                                owner.ctor_assigned.setdefault(attr, n.value.func)
+                                fn.local_types.setdefault(t.id, ("call", n.value))
+                            elif owner is not None and (attr := _self_attr(t)) and isinstance(inner, ast.Call):
+                                owner.ctor_assigned.setdefault(attr, inner.func)
             out.append(fn)
         elif isinstance(stmt, (ast.If, ast.Try, ast.With, ast.AsyncWith, ast.For, ast.While)):
             for fld in ("body", "orelse", "finalbody"):
@@ -197,6 +218,7 @@ def build_graph(
     ambiguous_limit: int = 0,
     typed_overrides: int = 0,
     type_resolution: bool = True,
+    factory_returns: bool = False,
 ) -> Graph:
     """Build the Agent Profile Graph.
 
@@ -204,7 +226,10 @@ def build_graph(
     ``typed_overrides`` = N > 0: also link a typed call to every subclass override when there are 1..N of them
     (edge resolution ``typed-override``, class-hierarchy over-approximation).
     ``ambiguous_limit`` = N > 1: link an attribute call of unknown receiver type whose method name matches 2..N
-    methods to all of them (edge resolution ``ambiguous``). Both over-approximations are off by default.
+    methods to all of them (edge resolution ``ambiguous``).
+    ``factory_returns``: an unannotated classmethod/staticmethod is assumed to return an instance of its own class
+    (or a subclass), so ``x = Cls.create(...); x.run()`` resolves to ``Cls.run`` (edge resolution ``typed-factory``).
+    The three over-approximations are off by default.
     """
     root = Path(root)
     if not root.is_dir():
@@ -326,17 +351,136 @@ def build_graph(
                 return f"{c}.{m}"
         return None
 
-    def receiver_type(fn: _Fn, head: str) -> str | None:
-        if head in ("self", "cls") and fn.cls:
+    class _Res:
+        __slots__ = ("target", "how", "extra", "typed_known")
+
+        def __init__(self) -> None:
+            self.target: str | None = None
+            self.how = ""
+            self.extra: list[tuple[str, str]] = []
+            self.typed_known = False
+
+    def class_of_ctor(fn: _Fn, func_expr: ast.expr) -> str | None:
+        d = dotted(func_expr)
+        if not d:
+            return None
+        if d == "cls" and fn.cls:
             cq = f"{fn.module}.{fn.cls}"
             return cq if cq in classes else None
-        if head in fn.local_types:
-            kind, expr = fn.local_types[head]
-            if kind == "ann":
-                return type_from_ann(expr, fn.module)
-            d = dotted(expr)
-            return resolve_class(d, fn.module) if d else None
-        return None
+        return resolve_class(d, fn.module)
+
+    ret_cache: dict[str, tuple[str | None, bool]] = {}
+
+    def return_type(q: str) -> tuple[str | None, bool]:
+        """(class, assumed_factory) returned by function ``q`` according to its declarations."""
+        if q in ret_cache:
+            return ret_cache[q]
+        ret_cache[q] = (None, False)  # recursion guard
+        fn = nodes[q]
+        own = f"{fn.module}.{fn.cls}" if fn.cls else None
+        result: tuple[str | None, bool] = (None, False)
+        if fn.returns is not None:
+            ann = fn.returns
+            if own in classes and (dotted(ann) or "").split(".")[-1] == "Self" or (
+                isinstance(ann, ast.Constant) and ann.value == "Self" and own in classes
+            ):
+                result = (own, False)
+            else:
+                t = type_from_ann(ann, fn.module)
+                if t:
+                    result = (t, False)
+        if result[0] is None and fn.return_values:
+            kinds = set()
+            for v in fn.return_values:
+                if isinstance(v, ast.Constant) and v.value is None:
+                    continue
+                kinds.add(class_of_ctor(fn, v.func) if isinstance(v, ast.Call) else None)
+            if len(kinds) == 1 and None not in kinds:
+                result = (next(iter(kinds)), False)
+        if result[0] is None and factory_returns and fn.is_factory_kind and own in classes:
+            result = (own, True)
+        ret_cache[q] = result
+        return result
+
+    def expr_type(fn: _Fn, e: ast.expr, depth: int = 0) -> tuple[str | None, bool]:
+        """(class of the value of expression ``e``, assumed_factory). Declarations only; None when unknown."""
+        if depth > 6:
+            return None, False
+        if isinstance(e, ast.Name):
+            if e.id in ("self", "cls") and fn.cls:
+                cq = f"{fn.module}.{fn.cls}"
+                return (cq, False) if cq in classes else (None, False)
+            if e.id in fn.local_types:
+                kind, x = fn.local_types[e.id]
+                if kind == "ann":
+                    return type_from_ann(x, fn.module), False
+                return expr_type(fn, x, depth + 1)
+            return None, False
+        if isinstance(e, ast.Attribute):
+            t, fac = expr_type(fn, e.value, depth + 1)
+            return (field_type(t, e.attr), fac) if t else (None, False)
+        if isinstance(e, ast.Await):
+            return expr_type(fn, e.value, depth + 1)
+        if isinstance(e, ast.Call):
+            c = class_of_ctor(fn, e.func)
+            if c:
+                return c, False
+            res = resolve_call(fn, e, depth + 1)
+            if res.target:
+                return return_type(res.target)
+        return None, False
+
+    def resolve_call(fn: _Fn, call: ast.Call, depth: int = 0) -> _Res:
+        res = _Res()
+        func = call.func
+        d = dotted(func)
+        parts = d.split(".") if d else []
+        alias = aliases.get(fn.module, {})
+        expanded = d
+        if d and parts[0] in alias:
+            expanded = ".".join([alias[parts[0]], *parts[1:]])
+        if d and parts[0] in ("self", "cls") and len(parts) == 2 and fn.cls:
+            cand = f"{fn.module}.{fn.cls}.{parts[1]}"
+            if cand in nodes:
+                res.target, res.how = cand, "self"
+        if res.target is None and type_resolution and isinstance(func, ast.Attribute):
+            t, fac = expr_type(fn, func.value, depth)
+            if t:
+                res.typed_known = True
+                m = func.attr
+                found = find_method(t, m)
+                if found:
+                    res.target, res.how = found, ("typed-factory" if fac else "typed")
+                if typed_overrides > 0:
+                    base_cls = found.rsplit(".", 1)[0] if found else t
+                    ovr = sorted(
+                        f"{c}.{m}" for c in children.get(base_cls, ())
+                        if f"{c}.{m}" in nodes and f"{c}.{m}" != fn.qname
+                    )
+                    if 0 < len(ovr) <= typed_overrides:
+                        res.extra += [(o, "typed-override") for o in ovr]
+        if res.target is None and not res.typed_known and d and len(parts) == 1:
+            for cand, h in (
+                (f"{fn.module}.{d}", "local"), (f"{fn.module}.{d}.__init__", "local"),
+                (expanded, "import"), (f"{expanded}.__init__", "import"),
+            ):
+                if cand in nodes:
+                    res.target, res.how = cand, h
+                    break
+        if res.target is None and not res.typed_known and d and len(parts) > 1:
+            for cand, h in (
+                (f"{fn.module}.{d}", "local"), (expanded, "import"), (f"{expanded}.__init__", "import"),
+            ):
+                if cand in nodes:
+                    res.target, res.how = cand, h
+                    break
+        if res.target is None and not res.typed_known and isinstance(func, ast.Attribute):
+            cands = short_methods.get(func.attr, [])
+            if len(cands) == 1:
+                res.target, res.how = cands[0], "unique-name"
+            elif ambiguous_limit > 1 and 2 <= len(cands) <= ambiguous_limit:
+                res.extra += [(c, "ambiguous") for c in cands if c != fn.qname]
+        return res
 
     # -- graph -----------------------------------------------------------------------------------
     graph = Graph()
@@ -349,69 +493,18 @@ def build_graph(
         for call in fn.calls:
             d = dotted(call.func)
             parts = d.split(".") if d else []
-            head = parts[0] if parts else None
             expanded = d
-            if d and head in alias:
-                expanded = ".".join([alias[head], *parts[1:]])
+            if d and parts[0] in alias:
+                expanded = ".".join([alias[parts[0]], *parts[1:]])
             shadowed = bool(d) and len(parts) == 1 and f"{fn.module}.{d}" in nodes
             label = _critical_label(expanded, call.func, shadowed)
             if label:
                 crit.add(label)
-
-            target, how = None, ""
-            typed_known = False
-            if d:
-                if head in ("self", "cls") and len(parts) == 2 and fn.cls:
-                    cand = f"{fn.module}.{fn.cls}.{parts[1]}"
-                    if cand in nodes:
-                        target, how = cand, "self"
-                if target is None and type_resolution and len(parts) >= 2:
-                    t = receiver_type(fn, parts[0])
-                    for attr in parts[1:-1]:
-                        t = field_type(t, attr) if t else None
-                    if t:
-                        typed_known = True
-                        found = find_method(t, parts[-1])
-                        if found:
-                            target, how = found, "typed"
-                        if typed_overrides > 0:
-                            base_cls = found.rsplit(".", 1)[0] if found else t
-                            ovr = sorted(
-                                f"{c}.{parts[-1]}" for c in children.get(base_cls, ())
-                                if f"{c}.{parts[-1]}" in nodes and f"{c}.{parts[-1]}" != q
-                            )
-                            if 0 < len(ovr) <= typed_overrides:
-                                for o in ovr:
-                                    edges.add((q, o, "typed-override"))
-                if target is None and not typed_known and len(parts) == 1:
-                    for cand, h in (
-                        (f"{fn.module}.{d}", "local"),
-                        (f"{fn.module}.{d}.__init__", "local"),
-                        (expanded, "import"),
-                        (f"{expanded}.__init__", "import"),
-                    ):
-                        if cand in nodes:
-                            target, how = cand, h
-                            break
-                if target is None and not typed_known and len(parts) > 1:
-                    for cand, h in (
-                        (f"{fn.module}.{d}", "local"),
-                        (expanded, "import"),
-                        (f"{expanded}.__init__", "import"),
-                    ):
-                        if cand in nodes:
-                            target, how = cand, h
-                            break
-            if target is None and not typed_known and isinstance(call.func, ast.Attribute):
-                cands = short_methods.get(call.func.attr, [])
-                if len(cands) == 1:
-                    target, how = cands[0], "unique-name"
-                elif ambiguous_limit > 1 and 2 <= len(cands) <= ambiguous_limit:
-                    for c in cands:
-                        if c != q:
-                            edges.add((q, c, "ambiguous"))
-            if target and target != q:
-                edges.add((q, target, how))
+            res = resolve_call(fn, call)
+            if res.target and res.target != q:
+                edges.add((q, res.target, res.how))
+            for dst, how in res.extra:
+                edges.add((q, dst, how))
 
         attrs = {
             "file": fn.file,

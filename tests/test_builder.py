@@ -244,3 +244,117 @@ def test_typed_override_is_low_confidence_in_sarif(tmp_path):
     assert props["edgeResolutions"] == ["typed-override"] and props["approximateEdges"] == 1 and props["ambiguousEdges"] == 0
     assert "subclass-OVERRIDE link" in (tmp_path / "r.html").read_text(encoding="utf-8")
     assert main(["scan", str(src), "--annotations", str(ann), "--no-type-resolution", "-o", str(out)]) == 0
+
+
+# ---- return types, await and factories ------------------------------------------------------------
+
+def test_return_annotation_resolves_chained_and_assigned_calls(tmp_path):
+    write(tmp_path, "m.py", (
+        "from typing import Optional\n\n"
+        "class LLM:\n    def aask(self):\n        pass\n\n"
+        "def make() -> LLM:\n    return None\n\n"
+        "class Role:\n    def get(self) -> Optional[LLM]:\n        return None\n"
+        "    def a(self):\n        self.get().aask()\n"
+        "    def b(self):\n        x = make()\n        x.aask()\n"
+    ))
+    g = build_graph(tmp_path)
+    assert hop(g, "m.Role.a", "m.LLM.aask") == "typed"
+    assert hop(g, "m.Role.b", "m.LLM.aask") == "typed"
+
+
+def test_self_annotation_and_return_cls_are_declarations_not_assumptions(tmp_path):
+    write(tmp_path, "m.py", (
+        "from typing import Self\n\n"
+        "class Foo:\n    @classmethod\n    def create(cls):\n        return cls()\n"
+        "    def clone(self) -> Self:\n        return self\n    def go(self):\n        pass\n\n"
+        "class Bar:\n    def go(self):\n        pass\n\n"
+        "def f():\n    x = Foo.create()\n    x.go()\n    y = Foo().clone()\n    y.go()\n"
+    ))
+    g = build_graph(tmp_path)
+    assert {e.resolution for e in g.edges if e.src == "m.f" and e.dst == "m.Foo.go"} == {"typed"}
+
+
+def test_await_uses_the_annotation_of_the_async_function(tmp_path):
+    write(tmp_path, "m.py", (
+        "class Target:\n    def hit(self):\n        pass\n\nclass Other:\n    def hit(self):\n        pass\n\n"
+        "class A:\n    async def load(self) -> Target:\n        return None\n"
+        "    async def f(self):\n        t = await self.load()\n        t.hit()\n"
+    ))
+    assert hop(build_graph(tmp_path), "m.A.f", "m.Target.hit") == "typed"
+
+
+def test_nested_function_returns_and_mixed_returns_do_not_define_a_type(tmp_path):
+    write(tmp_path, "m.py", (
+        "class A:\n    def go(self):\n        pass\n\nclass B:\n    def go(self):\n        pass\n\n"
+        "def outer():\n    def inner():\n        return A()\n    inner()\n\n"
+        "def mixed(flag):\n    if flag:\n        return A()\n    return B()\n\n"
+        "def use1():\n    outer().go()\n\ndef use2():\n    mixed(1).go()\n"
+    ))
+    g = build_graph(tmp_path)
+    assert not [e for e in g.edges if e.src in ("m.use1", "m.use2") and e.dst.endswith(".go")]  # unknown receivers; 'go' is not unique
+    assert hop(g, "m.use1", "m.outer") == "local" and hop(g, "m.use2", "m.mixed") == "local"  # the plain calls still resolve
+
+
+def test_recursion_and_self_reference_terminate(tmp_path):
+    write(tmp_path, "m.py", (
+        "class A:\n    def go(self):\n        pass\n\n"
+        "def f():\n    return f()\n\n"
+        "def g():\n    x = x.foo()\n    x.go()\n    y = y2()\n\ndef y2():\n    return y2().z()\n"
+    ))
+    build_graph(tmp_path)  # must not hang or raise
+
+
+FACTORY_SRC = (
+    "class Coder:\n    @classmethod\n    def create(cls, kind):\n        for c in REGISTRY:\n            res = c(kind)\n            return res\n"
+    "    def run(self):\n        pass\n\nclass Other:\n    def run(self):\n        pass\n\n"
+    "def main():\n    coder = Coder.create('x')\n    coder.run()\n"
+)
+
+
+def test_factory_returns_is_opt_in_and_marked_low_confidence(tmp_path):
+    write(tmp_path, "m.py", FACTORY_SRC)
+    assert not [e for e in build_graph(tmp_path).edges if e.src == "m.main" and e.dst == "m.Coder.run"]
+    g = build_graph(tmp_path, factory_returns=True)
+    assert hop(g, "m.main", "m.Coder.run") == "typed-factory"
+    assert not [e for e in g.edges if e.src == "m.main" and e.dst == "m.Other.run"]
+
+
+def test_factory_flag_does_not_override_declarations(tmp_path):
+    write(tmp_path, "m.py", (
+        "class Real:\n    def run(self):\n        pass\n\nclass Coder:\n    @classmethod\n    def create(cls) -> Real:\n        return Real()\n"
+        "    def run(self):\n        pass\n\ndef main():\n    Coder.create().run()\n"
+    ))
+    g = build_graph(tmp_path, factory_returns=True)
+    assert hop(g, "m.main", "m.Real.run") == "typed" and hop(g, "m.main", "m.Coder.run") == ""
+
+
+def test_typed_factory_is_low_confidence_in_sarif_and_html(tmp_path):
+    import json as _json
+    from agentpath.cli import main
+    src = tmp_path / "proj"
+    src.mkdir()
+    (src / "m.py").write_text(
+        "import subprocess\n\n" + FACTORY_SRC.replace("    def run(self):\n        pass\n\nclass Other",
+                                                     "    def run(self):\n        return subprocess.run('x')\n\nclass Other"),
+        encoding="utf-8")
+    ann = tmp_path / "a.json"
+    ann.write_text(_json.dumps({"entries": ["m.main"], "weaknesses": [{"entity": "m.Coder.run", "category": "CWE-78"}]}), encoding="utf-8")
+    out, html_out = tmp_path / "o.sarif", tmp_path / "r.html"
+    assert main(["scan", str(src), "--annotations", str(ann), "-o", str(out)]) == 0
+    assert _json.loads(out.read_text(encoding="utf-8"))["runs"][0]["results"] == []
+    assert main(["scan", str(src), "--annotations", str(ann), "--factory-returns", "-o", str(out), "--html", str(html_out)]) == 0
+    props = _json.loads(out.read_text(encoding="utf-8"))["runs"][0]["results"][0]["properties"]
+    assert props["edgeResolutions"] == ["typed-factory"] and props["factoryEdges"] == 1 and props["approximateEdges"] == 1
+    assert "ASSUMED FACTORY" in html_out.read_text(encoding="utf-8")
+
+
+def test_edge_resolution_ranks_low_confidence_labels():
+    from agentpath.model import Edge, Graph, Node
+    g = Graph()
+    g.nodes = {"a": Node("a"), "b": Node("b")}
+    g.edges = [Edge("a", "b", resolution="ambiguous"), Edge("a", "b", resolution="typed-override")]
+    assert g.edge_resolution("a", "b") == "typed-override"
+    g.edges.append(Edge("a", "b", resolution="typed-factory"))
+    assert g.edge_resolution("a", "b") == "typed-factory"
+    g.edges.append(Edge("a", "b", resolution="typed"))
+    assert g.edge_resolution("a", "b") == "typed"

@@ -58,3 +58,9 @@ def test_overrides_and_ambiguity_only_add_visibly_low_confidence_paths(root):
     assert len(res.paths) > 1
     firm = [sp for sp in res.paths if not {"ambiguous", "typed-override"} & set(hops(g, sp))]
     assert [list(p.nodes) for p in firm] == [CHAIN]  # every extra path carries a low-confidence hop
+
+
+def test_return_annotations_resolve_llm_factory_calls():
+    g = build_graph(SRC)
+    # `rsp = await LLM().aask(...)`: LLM() is annotated to return BaseLLM
+    assert g.edge_resolution("metagpt.tools.tool_recommend.ToolRecommender.rank_tools", "metagpt.provider.base_llm.BaseLLM.aask") == "typed"

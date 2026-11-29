@@ -24,6 +24,9 @@ def _common_graph_opts(p: argparse.ArgumentParser, *, builds: bool = False) -> N
     if builds:
         p.add_argument("--no-type-resolution", action="store_true",
                        help="do not resolve receivers through declared types (class/param annotations, self.x = Cls(...))")
+        p.add_argument("--factory-returns", action="store_true",
+                       help="assume an unannotated classmethod/staticmethod returns an instance of its own class "
+                            "(edges marked 'typed-factory'; approximate; resolves e.g. coder = Coder.create(...); coder.run())")
         p.add_argument("--typed-overrides", type=int, default=0, metavar="N",
                        help="also link a typed call to every subclass override when there are 1..N of them "
                             "(edges marked 'typed-override'; class-hierarchy over-approximation; default 0 = off)")
@@ -148,7 +151,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.cmd == "build":
             graph = build_graph(
                 args.path, ambiguous_limit=args.ambiguous_limit, typed_overrides=args.typed_overrides,
-                type_resolution=not args.no_type_resolution,
+                type_resolution=not args.no_type_resolution, factory_returns=args.factory_returns,
             )
             _prepare(graph, args)
             _write_graph(graph, args.output)
@@ -159,7 +162,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:  # scan
             graph = build_graph(
                 args.path, ambiguous_limit=args.ambiguous_limit, typed_overrides=args.typed_overrides,
-                type_resolution=not args.no_type_resolution,
+                type_resolution=not args.no_type_resolution, factory_returns=args.factory_returns,
             )
             _prepare(graph, args)
             if args.graph_out:

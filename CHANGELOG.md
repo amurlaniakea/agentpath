@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+* **Return types** feed the call resolution: return annotations, `-> Self`, `return cls(...)` / `return Cls(...)` (all returns agree), `await`, and chained calls (`self.get_llm().aask()`).
+  Measured on MetaGPT: +71 `typed` edges, 10/10 sampled verified correct; 5 old name-only edges removed (3 false `model_dump_json`, 1 false `LLM().ask`, 1 polymorphic case recoverable with `--typed-overrides`).
+  Aider is unchanged by default.
+* **`--factory-returns`** (opt-in): an unannotated classmethod/staticmethod is assumed to return its own class (`typed-factory`, low confidence). On Aider it derives the SSRF chain
+  **without the manual bridge edge** (`main → Coder.run` becomes a `typed-factory` hop).
+* SARIF `factoryEdges` and `approximateEdges` (typed-override + typed-factory); the HTML marks assumed-factory hops.
+* The builder is refactored around a single `resolve_call` / `expr_type` pair (no behaviour change by default on the 0.6.0 real-code tests).
+* 115 tests (+ 8 optional real-code tests).
+
 ## 0.6.0
 
 * **Declared-type call resolution** (on by default): class-level / `self.x: T` annotations, `self.x = Cls(...)`, parameter annotations, `x = Cls(...)`, inherited methods,

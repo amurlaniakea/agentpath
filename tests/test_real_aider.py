@@ -52,3 +52,18 @@ def test_no_auto_critical_leaves_exactly_the_ssrf_chain(root):
     apply_annotations(g, load_annotations(root / "examples" / "aider_real" / "annotations.json"))
     res = audit(g)
     assert [list(p.nodes[:1]) + list(p.nodes[-1:]) for p in res.paths] == [["aider.main.main", "aider.scrape.Scraper.scrape"]]
+
+
+def test_factory_returns_recovers_the_bridge_without_manual_edge(root):
+    ann = load_annotations(root / "examples" / "aider_real" / "annotations.json")
+    ann = {k: v for k, v in ann.items() if k != "edges"}  # no manual bridge edge
+    for fr, expected in ((False, []), (True, [CHAIN[:1] + CHAIN[1:7]])):
+        g = build_graph(SRC, factory_returns=fr)
+        for n in g.nodes.values():
+            n.roles = [r for r in n.roles if r != "critical"]
+        apply_annotations(g, ann)
+        res = audit(g)
+        assert [list(p.nodes) for p in res.paths] == expected
+        if fr:
+            hops = [g.edge_resolution(a, b) for a, b in zip(res.paths[0].nodes, res.paths[0].nodes[1:])]
+            assert hops[0] == "typed-factory" and "ambiguous" not in hops

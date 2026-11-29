@@ -90,12 +90,19 @@ a path split across sessions is never reported as `full`.
 | 16 | Declared-type call resolution (`typed`), inherited methods, forward refs/Optional/Union | done, measured on Aider and MetaGPT |
 | 17 | `--typed-overrides N`, `--no-type-resolution`; `approximateEdges` in SARIF and HTML marking | done |
 
+## v0.7 additions
+
+| Item | Content | Status |
+|------|---------|--------|
+| 18 | Return-type resolution (annotations, `Self`, `return cls(...)`, `await`, chained calls) | done, measured |
+| 19 | `--factory-returns` (`typed-factory`, low confidence); SARIF `factoryEdges`; HTML marking | done; Aider SSRF chain derived without manual edge |
+
 ## Roadmap (not committed)
 
 * More real-code fixtures from the paper's Table II: MetaGPT (Python) is feasible; Cline, Roo-Code (TypeScript) and Goose (Rust) are out of scope for a Python-only builder.
 * Optional YAML annotations; `data_flow` edges from a lightweight intra-procedural analysis.
 * Publish the Action to the Marketplace if desired.
-* Factory/return-annotation propagation (`Cls.create(...) -> Cls`), still declaration-based.
+* Registry/plugin lookups (`for c in REGISTRY`) and callbacks remain unresolved; explicit `edges` annotations are the escape hatch.
 * Bridge to dynamic validation: consume the result of an *external* sandboxed run as evidence per path (no payload generation inside this repo).
 
 ## Not yet covered

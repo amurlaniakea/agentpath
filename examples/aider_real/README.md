@@ -25,3 +25,17 @@ agentpath scan . --annotations /path/to/agentpath/examples/aider_real/annotation
   upstream). It only shows that the structure described in the paper is recovered from real code and ranked first.
 * Other paths in the report are noise from the entry's own CWE-20 annotation combined with 139 other auto-detected critical nodes
   (for example file or shell calls in helpers). Ranking by severity pushes them down; review them with that in mind.
+
+## Without the manual bridge edge (0.7.0)
+
+`coder = Coder.create(...)` is a factory with **no return annotation** (it returns `res = coder(...)` from a loop over `coders.__all__`), so declared types cannot resolve it.
+The opt-in `--factory-returns` assumes an unannotated classmethod returns its own class:
+
+```bash
+# annotations.json without the "edges" entry
+agentpath scan . --annotations annotations-no-bridge.json --no-auto-critical --factory-returns -o aider.sarif
+```
+
+Result on the same commit: one path, `main → Coder.run → run_one → preproc_user_input → check_for_urls → cmd_web → scrape`, whose first hop is labelled `typed-factory`
+(low confidence: it is an assumption, not a declaration) and the rest firm (`self`, `unique-name`, `typed`). Without the flag there is no path, as before.
+The flag also adds 5 other `typed-factory` edges, all of the form `<caller> → Coder.run / Coder.get_repo_map` (checked: they are real `coder.run()` calls).

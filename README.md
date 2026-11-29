@@ -8,7 +8,7 @@ derives and ranks the paths that lead from attacker-controllable entry points to
 (shell, filesystem, network, SQL, deserialisation…), and exports **SARIF 2.1.0** plus an **offline HTML dashboard**.
 Deterministic, no LLM calls, no network, never executes the audited agent.
 
-> **Status: alpha (0.6.0).** It produces ranked *candidate* paths for review. It does **not** prove that a path is
+> **Status: alpha (0.7.0).** It produces ranked *candidate* paths for review. It does **not** prove that a path is
 > reachable or exploitable: every SARIF result carries `"validated": false`. No detection rates are claimed.
 
 ## Why
@@ -139,20 +139,23 @@ Inputs: `path`, `annotations`, `output`, `html`, `min-weaknesses`, `extra-args` 
 
 ## How calls are resolved (and what the confidence labels mean)
 
-The builder resolves each call, in order, by: `self.m` in the same class; **declared types** (class-level or `self.x: T` annotations, `self.x = Cls(...)`,
-parameter annotations, `x = Cls(...)`, inherited methods; `Optional`/`| None`/`Union`/`Annotated`/forward references are understood, containers are not);
-imports and local names; and finally a project-unique method name. Edges carry their `resolution`: `self`, `typed`, `local`, `import`, `unique-name`, `annotated` (manual) are **firm**.
+The builder resolves each call, in order, by: `self.m` in the same class; **declared types**; imports and local names; and finally a project-unique method name.
+Declared types come from class-level or `self.x: T` annotations, `self.x = Cls(...)`, parameter annotations, `x = Cls(...)`, **return annotations / `return cls(...)` / `-> Self`
+of the called function** (also through `await` and chained calls such as `self.get_llm().aask()`), and inherited methods. `Optional`/`| None`/`Union`/`Annotated`/forward references are
+understood; containers are not. Edges carry their `resolution`: `self`, `typed`, `local`, `import`, `unique-name` and `annotated` (manual) are **firm**.
 
-Two **opt-in over-approximations** add low-confidence edges (a path using one reports it in SARIF and the HTML marks the hop):
+Three **opt-in over-approximations** add low-confidence edges (a path using one reports it in SARIF, and the HTML marks the hop):
 
 * `--typed-overrides N`: a typed call is also linked to every subclass override when there are 1..N of them (`typed-override`, class-hierarchy analysis).
+* `--factory-returns`: an **unannotated** classmethod/staticmethod is assumed to return an instance of its own class or a subclass (`typed-factory`). It resolves
+  `coder = Coder.create(...); coder.run()` in Aider (the assumption is exactly what the code does not declare, hence the label).
 * `--ambiguous-limit N`: a call on a receiver of unknown type is linked to all N or fewer project methods with that name (`ambiguous`).
 
 `--no-type-resolution` switches the type machinery off (0.5.0 behaviour); `--no-auto-critical` keeps only the critical nodes you list in the annotations
 (on Aider: 22 paths → the single SSRF chain). Priority is relative: compare it only within one report (a single path always scores α − β).
 
-On MetaGPT (dynamic dispatch), declared types turn **0 paths into 1 fully firm path** from `Role.run` (checked by hand in the source), at no cost in false edges in a 10-edge spot check;
-the opt-in modes add more paths, all with low-confidence hops and at least one demonstrably false. See [`examples/aider_real`](examples/aider_real) and [`examples/metagpt_real`](examples/metagpt_real).
+Measured on real code: MetaGPT (dynamic dispatch): 0 → 1 fully firm path from `Role.run`; Aider: with `--factory-returns` the SSRF chain is derived **without** the manual bridge
+edge. See [`examples/aider_real`](examples/aider_real) and [`examples/metagpt_real`](examples/metagpt_real).
 
 ## Limitations (read before trusting a result)
 

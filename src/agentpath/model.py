@@ -38,7 +38,7 @@ DEFAULT_SEVERITY: dict[str, float] = {
     "CWE-1427": 7.0,
 }
 FALLBACK_SEVERITY = 5.0
-LOW_CONFIDENCE = ("ambiguous", "typed-override")  # over-approximated edge resolutions (opt-in)
+LOW_CONFIDENCE = ("ambiguous", "typed-override", "typed-factory")  # over-approximated edge resolutions (opt-in)
 
 _CWE_RE = re.compile(r"^cwe-?(\d+)$", re.IGNORECASE)
 
@@ -147,7 +147,10 @@ class Graph:
         firm = [r for r in res if r not in LOW_CONFIDENCE]
         if firm:
             return firm[0]
-        return "typed-override" if "typed-override" in res else ("ambiguous" if res else "")
+        for low in ("typed-factory", "typed-override", "ambiguous"):  # strongest low-confidence label first
+            if low in res:
+                return low
+        return ""
 
     def weaknesses_of(self, entity: str) -> list[Weakness]:
         return [w for w in self.weaknesses if w.entity == entity]

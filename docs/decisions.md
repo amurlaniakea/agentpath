@@ -76,3 +76,12 @@ Refinements made while implementing (not in the original spec):
 * **D34 — type resolution is on by default** (it is precise on the measured codebases) with `--no-type-resolution` for reproducibility.
 * **D35 — factories remain unresolved** (`coder = Coder.create(...)` in Aider needs the manual `edges` annotation).
 * **D36 — verification claims follow evidence.** The Action's upload was marked unverified until the author ran the demo workflow on a real runner; it is documented as verified only after that.
+
+## 0.7.0 decisions
+
+* **D37 — the plan was corrected by evidence.** The roadmap item was "propagate declared return types to resolve factories". Looking at Aider's `Coder.create` showed it has no return annotation and returns
+  a value built from a loop over a registry, so declarations alone cannot resolve the case that motivated the item. Declared return types are implemented anyway (they help annotated code, e.g. `LLM() -> BaseLLM` in MetaGPT),
+  and the unannotated case is handled by an explicit, opt-in assumption.
+* **D38 — return types are declarations only:** annotation, `-> Self`, or every `return` being a constructor call of one class (`cls(...)` included). Returns of nested functions are ignored; mixed or unknown returns give no type.
+* **D39 — `--factory-returns` is an assumption and is labelled as one** (`typed-factory`, low confidence, `factoryEdges` in SARIF). It never overrides a declared return type.
+* **D40 — a manual `edges` annotation remains the way to state a bridge the author knows to be true** (`annotated`, firm); `--factory-returns` is for exploring without knowing it.

@@ -55,6 +55,7 @@ det.appendChild(el("p","Priority "+p.priority.toFixed(3)+" \u00b7 "+p.length+" n
 var ol=el("ol");p.names.forEach(function(name,k){var li=el("li");li.appendChild(el("strong",name));
 if(p.amb.indexOf(k)>=0)li.appendChild(el("span"," \u00b7 reached via an AMBIGUOUS call link (lower confidence)","wk"));
 if(p.ovr.indexOf(k)>=0)li.appendChild(el("span"," \u00b7 reached via a subclass-OVERRIDE link (approximate)","wk"));
+if(p.fac.indexOf(k)>=0)li.appendChild(el("span"," \u00b7 reached via an ASSUMED FACTORY return (approximate)","wk"));
 if(p.obs)li.appendChild(el("span",p.obs.flags[k]?" \u00b7 seen in trace":" \u00b7 not seen in trace","muted"));
 p.w.forEach(function(w){if(w.e===name)li.appendChild(el("div","Weakness "+w.c+(w.d?": "+w.d:"")+" (severity "+w.s+")","wk"))});
 p.g.forEach(function(g){if(g.e===name)li.appendChild(el("div","Guardrail "+g.m+": "+g.r,"gr"))});
@@ -163,13 +164,14 @@ def build_html(
                 "obs": {"status": obs.status, "flags": obs.observed} if obs else None,
                 "amb": [k + 1 for k, (a, b) in enumerate(zip(sp.nodes, sp.nodes[1:])) if graph.edge_resolution(a, b) == "ambiguous"],
                 "ovr": [k + 1 for k, (a, b) in enumerate(zip(sp.nodes, sp.nodes[1:])) if graph.edge_resolution(a, b) == "typed-override"],
+                "fac": [k + 1 for k, (a, b) in enumerate(zip(sp.nodes, sp.nodes[1:])) if graph.edge_resolution(a, b) == "typed-factory"],
             }
         )
         cats = ", ".join(sorted({w.category for w in sp.weaknesses})) or "—"
         rows.append(
             f'<tr tabindex="0" data-i="{i}"><td>{i + 1}</td><td><span class="badge {level}">{level}</span></td>'
             f"<td>{sp.priority:.3f}</td><td>{_esc(sp.entry)} → {_esc(sp.critical)}</td><td>{sp.length}</td>"
-            f"<td>{_esc(cats)}</td><td>{len(sp.guardrails)}</td><td>{len(data_paths[-1]['amb']) + len(data_paths[-1]['ovr'])}</td>"
+            f"<td>{_esc(cats)}</td><td>{len(sp.guardrails)}</td><td>{len(data_paths[-1]['amb']) + len(data_paths[-1]['ovr']) + len(data_paths[-1]['fac'])}</td>"
             + (f"<td>{_esc(obs.status)}</td>" if obs else "")
             + "</tr>"
         )
