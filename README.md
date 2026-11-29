@@ -8,7 +8,7 @@ derives and ranks the paths that lead from attacker-controllable entry points to
 (shell, filesystem, network, SQL, deserialisation…), and exports **SARIF 2.1.0** plus an **offline HTML dashboard**.
 Deterministic, no LLM calls, no network, never executes the audited agent.
 
-> **Status: alpha (0.2.0).** It produces ranked *candidate* paths for review. It does **not** prove that a path is
+> **Status: alpha (0.4.0).** It produces ranked *candidate* paths for review. It does **not** prove that a path is
 > reachable or exploitable: every SARIF result carries `"validated": false`. No detection rates are claimed.
 
 ## Why
@@ -121,6 +121,15 @@ Guardrails are **attached** to each path for the reviewer; they do **not** prune
 
 Results from `scan` carry file/line locations for each node. (The SARIF is validated against the official 2.1.0 schema in
 the tests; uploading to GitHub code scanning has not been tested by the author yet.)
+
+## Large or dynamically dispatched codebases
+
+* **Noise:** the critical-call catalogue is broad (140 critical nodes in Aider). `--no-auto-critical` keeps only the critical nodes you list in the annotations
+  (on Aider: 22 paths → the single SSRF chain).
+* **Missing links:** frameworks that dispatch dynamically (e.g. MetaGPT) leave the static graph almost disconnected (false negatives).
+  `--ambiguous-limit N` links an attribute call to all N or fewer candidate methods (edges marked `ambiguous`) — more reach, but also false paths.
+  Each path reports `ambiguousEdges`; treat those as low-confidence leads. See [`examples/aider_real`](examples/aider_real) and [`examples/metagpt_real`](examples/metagpt_real).
+* Priority is relative: compare it only within one report (a single path always scores α − β).
 
 ## Limitations (read before trusting a result)
 

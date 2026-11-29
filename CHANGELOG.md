@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+* `--no-auto-critical` (build/scan): only nodes listed under `critical` in the annotations are critical. On Aider this takes the report from 22 paths to the single SSRF chain.
+* `--ambiguous-limit N` (build/scan, off by default): links an attribute call that matches 2..N project methods to all of them (edge resolution `ambiguous`). An over-approximation for dynamically dispatched code.
+* Every path now carries its hop confidence: SARIF `properties.edgeResolutions` / `ambiguousEdges`, and the HTML report marks ambiguous hops.
+* Scanned code's `SyntaxWarning`s (e.g. invalid escape sequences) no longer leak to the output.
+* **Real-code exploration of MetaGPT** (`examples/metagpt_real`): documents a limitation, including one path that is false because of ambiguous linking.
+* 85 tests (+ optional real-code tests via `AGENTPATH_AIDER_SRC` / `AGENTPATH_METAGPT_SRC`).
+
 ## 0.3.0
 
 * Annotations accept **manual `edges`** (exact qualified names) to bridge calls the static builder cannot resolve (factories, dynamic dispatch, callbacks). They are marked `resolution: "annotated"`.

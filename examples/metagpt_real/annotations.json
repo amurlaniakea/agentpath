@@ -1,0 +1,4 @@
+{
+  "schema": "agentpath/annotations/1",
+  "entries": ["metagpt.roles.role.Role.run"]
+}

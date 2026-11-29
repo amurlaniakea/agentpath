@@ -68,10 +68,17 @@ a path split across sessions is never reported as `full`.
 | 9 | Manual `edges` in annotations (bridge unresolved calls) | done |
 | 10 | Real-code check on Aider 0.86.3.dev: paper's SSRF chain recovered and ranked first | done (optional test) |
 
+## v0.4 additions
+
+| Item | Content | Status |
+|------|---------|--------|
+| 11 | `--no-auto-critical`: critical nodes only from annotations | done |
+| 12 | `--ambiguous-limit`: opt-in over-approximation + per-path hop confidence (SARIF + HTML) | done |
+| 13 | MetaGPT exploration documenting dynamic-dispatch limits (optional test) | done |
+
 ## Roadmap (not committed)
 
 * More real-code fixtures from the paper's Table II: MetaGPT (Python) is feasible; Cline, Roo-Code (TypeScript) and Goose (Rust) are out of scope for a Python-only builder.
-* Option to restrict critical nodes to annotated ones (reduces noise on large codebases).
 * Optional YAML annotations; `data_flow` edges from a lightweight intra-procedural analysis.
 * A GitHub Action wrapper and a tested code-scanning upload.
 * Bridge to dynamic validation: consume the result of an *external* sandboxed run as evidence per path (no payload generation inside this repo).

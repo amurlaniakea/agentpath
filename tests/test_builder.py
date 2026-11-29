@@ -97,3 +97,32 @@ def test_build_is_deterministic(root):
     a = dumps(build_graph(root / "examples" / "toy_agent").to_dict())
     b = dumps(build_graph(root / "examples" / "toy_agent").to_dict())
     assert a == b
+
+
+def test_ambiguous_limit_links_all_candidates_but_is_off_by_default(tmp_path):
+    write(tmp_path, "m.py", (
+        "class A:\n    def go(self):\n        pass\n\nclass B:\n    def go(self):\n        pass\n\n"
+        "class C:\n    def go(self):\n        pass\n\ndef f(obj):\n    obj.go()\n"
+    ))
+    assert not [e for e in build_graph(tmp_path).edges if e.src == "m.f"]
+    g = build_graph(tmp_path, ambiguous_limit=3)
+    assert {(e.dst, e.resolution) for e in g.edges if e.src == "m.f"} == {
+        ("m.A.go", "ambiguous"), ("m.B.go", "ambiguous"), ("m.C.go", "ambiguous")}
+    assert not [e for e in build_graph(tmp_path, ambiguous_limit=2).edges if e.src == "m.f"]  # 3 candidates > limit
+
+
+def test_scanned_code_syntax_warnings_do_not_leak(tmp_path, recwarn):
+    write(tmp_path, "m.py", 'import re\n\ndef f():\n    return re.compile("\\d+")\n')
+    build_graph(tmp_path)
+    assert not [w for w in recwarn if issubclass(w.category, SyntaxWarning)]
+
+
+def test_edge_resolution_prefers_firm_over_ambiguous():
+    from agentpath.model import Edge, Graph, Node
+    g = Graph()
+    g.nodes = {"a": Node("a"), "b": Node("b")}
+    g.edges = [Edge("a", "b", resolution="ambiguous")]
+    assert g.edge_resolution("a", "b") == "ambiguous"
+    g.edges.append(Edge("a", "b", resolution="self"))
+    assert g.edge_resolution("a", "b") == "self"
+    assert g.edge_resolution("b", "a") == ""

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
@@ -146,7 +147,10 @@ def _critical_label(expanded: str | None, func: ast.expr, shadowed: bool) -> str
     return None
 
 
-def build_graph(root: str | Path, *, excludes: Iterable[str] = DEFAULT_EXCLUDES) -> Graph:
+def build_graph(root: str | Path, *, excludes: Iterable[str] = DEFAULT_EXCLUDES, ambiguous_limit: int = 0) -> Graph:
+    """Build the Agent Profile Graph. ``ambiguous_limit`` > 1 additionally links an attribute call whose method name
+    matches 2..N methods in the project to ALL of them (edge resolution ``ambiguous``): an over-approximation that
+    helps with dynamically dispatched frameworks at the cost of false edges. Off (0) by default."""
     root = Path(root)
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a directory")
@@ -158,7 +162,9 @@ def build_graph(root: str | Path, *, excludes: Iterable[str] = DEFAULT_EXCLUDES)
     for path in _iter_py(root, excludes):
         rel = path.relative_to(root)
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(rel))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)  # scanned code may contain e.g. invalid escape sequences
+                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(rel))
         except (SyntaxError, UnicodeDecodeError, ValueError):
             skipped.append(rel.as_posix())
             continue
@@ -224,6 +230,10 @@ def build_graph(root: str | Path, *, excludes: Iterable[str] = DEFAULT_EXCLUDES)
                 cands = short_methods.get(call.func.attr, [])
                 if len(cands) == 1:
                     target, how = cands[0], "unique-name"
+                elif ambiguous_limit > 1 and 2 <= len(cands) <= ambiguous_limit:
+                    for c in cands:
+                        if c != q:
+                            edges.add((q, c, "ambiguous"))
             if target and target != q:
                 edges.add((q, target, how))
 

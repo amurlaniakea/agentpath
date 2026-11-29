@@ -5,7 +5,7 @@ Graph*, deriva y prioriza los caminos desde puntos de entrada controlables por u
 (shell, ficheros, red, SQL, deserialización…) y exporta **SARIF 2.1.0** y un **panel HTML sin conexión**.
 Determinista, sin llamadas a LLM, sin red y sin ejecutar nunca el agente auditado.
 
-> **Estado: alfa (0.2.0).** Produce caminos *candidatos* ordenados para revisión. **No** demuestra que un camino sea
+> **Estado: alfa (0.4.0).** Produce caminos *candidatos* ordenados para revisión. **No** demuestra que un camino sea
 > alcanzable ni explotable: cada resultado SARIF lleva `"validated": false`. No se afirma ninguna tasa de detección.
 
 ## Inspiración e independencia

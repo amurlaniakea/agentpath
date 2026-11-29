@@ -43,3 +43,12 @@ def test_chain_is_derived_from_code_without_the_manual_bridge_only_below_main():
     for a, b in zip(CHAIN[1:], CHAIN[2:]):
         assert b in adj.get(a, []), f"{a} -> {b} not resolved by the builder"
     assert CHAIN[1] not in adj.get(CHAIN[0], [])
+
+
+def test_no_auto_critical_leaves_exactly_the_ssrf_chain(root):
+    g = build_graph(SRC)
+    for n in g.nodes.values():
+        n.roles = [r for r in n.roles if r != "critical"]
+    apply_annotations(g, load_annotations(root / "examples" / "aider_real" / "annotations.json"))
+    res = audit(g)
+    assert [list(p.nodes[:1]) + list(p.nodes[-1:]) for p in res.paths] == [["aider.main.main", "aider.scrape.Scraper.scrape"]]

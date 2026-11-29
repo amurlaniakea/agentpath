@@ -20,7 +20,17 @@ from .semgrep_import import import_semgrep
 from .trace import load_trace, observe_path, summarize
 
 
-def _common_graph_opts(p: argparse.ArgumentParser) -> None:
+def _common_graph_opts(p: argparse.ArgumentParser, *, builds: bool = False) -> None:
+    if builds:
+        p.add_argument(
+            "--ambiguous-limit", type=int, default=0, metavar="N",
+            help="also link attribute calls whose method name matches 2..N methods to all of them (edges marked 'ambiguous'; "
+                 "over-approximation for dynamically dispatched code; default 0 = off)",
+        )
+        p.add_argument(
+            "--no-auto-critical", action="store_true",
+            help="ignore auto-detected critical calls; only nodes listed under 'critical' in the annotations are critical",
+        )
     p.add_argument("--annotations", metavar="FILE", help="JSON annotations (entries, critical, weaknesses, guardrails)")
     p.add_argument("--semgrep-json", metavar="FILE", help="Semgrep --json output to import as weaknesses")
     p.add_argument("--lenient", action="store_true", help="warn instead of failing on annotations that match no node")
@@ -50,7 +60,7 @@ def _parser() -> argparse.ArgumentParser:
     b = sub.add_parser("build", help="build graph.json from a Python source tree")
     b.add_argument("path", help="directory with the agent's Python code")
     b.add_argument("-o", "--output", required=True, metavar="FILE", help="graph JSON output")
-    _common_graph_opts(b)
+    _common_graph_opts(b, builds=True)
 
     a = sub.add_parser("audit", help="derive audit paths from a graph.json and write SARIF")
     a.add_argument("graph", help="graph JSON (from 'build' or hand-written)")
@@ -60,12 +70,15 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("scan", help="build + audit in one step")
     s.add_argument("path", help="directory with the agent's Python code")
     s.add_argument("--graph-out", metavar="FILE", help="also write the graph JSON")
-    _common_graph_opts(s)
+    _common_graph_opts(s, builds=True)
     _audit_opts(s)
     return ap
 
 
 def _prepare(graph: Graph, args: argparse.Namespace) -> None:
+    if getattr(args, "no_auto_critical", False):
+        for node in graph.nodes.values():
+            node.roles = [r for r in node.roles if r != "critical"]  # 'critical_calls' attrs are kept for reference
     if args.annotations:
         for w in apply_annotations(graph, load_annotations(args.annotations), strict=not args.lenient):
             print(f"warning: {w}", file=sys.stderr)
@@ -125,7 +138,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.cmd == "build":
-            graph = build_graph(args.path)
+            graph = build_graph(args.path, ambiguous_limit=args.ambiguous_limit)
             _prepare(graph, args)
             _write_graph(graph, args.output)
         elif args.cmd == "audit":
@@ -133,7 +146,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             _prepare(graph, args)
             _run_audit(graph, args)
         else:  # scan
-            graph = build_graph(args.path)
+            graph = build_graph(args.path, ambiguous_limit=args.ambiguous_limit)
             _prepare(graph, args)
             if args.graph_out:
                 _write_graph(graph, args.graph_out)

@@ -47,3 +47,11 @@ Refinements made while implementing (not in the original spec):
   Not checked: whether the evaluated weakness still exists in that checkout.
 * **D21 — known noise source.** The critical-call catalogue is deliberately broad (140 critical nodes in Aider). Severity-based ranking pushes weak candidates down, but
   an entry with its own weakness makes every reachable critical node a reportable path. A way to restrict criticals to annotated ones is a candidate for the roadmap.
+
+## 0.4.0 decisions
+
+* **D22 — `--no-auto-critical` is a build-time switch**, not an audit-time one: a saved graph no longer knows which critical roles were automatic.
+* **D23 — ambiguity is opt-in and always visible.** The default builder never guesses. With `--ambiguous-limit N`, edges are marked `ambiguous`, paths report `ambiguousEdges`,
+  and the HTML says "reached via an AMBIGUOUS call link". Measured on MetaGPT: reach grows with the limit, but so do false paths (verified example in `examples/metagpt_real`).
+* **D24 — a documented failure is part of the deliverable.** MetaGPT shows the builder's false-negative side; it is kept as a README and an optional test rather than hidden.
+* **D25 — priority is relative.** With a single reported path, `α·V̂ − β·L̂` is always `α − β` (0.4 with the defaults); compare priorities only within one report.

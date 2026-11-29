@@ -140,6 +140,12 @@ class Graph:
                 adj.setdefault(e.src, set()).add(e.dst)
         return {k: sorted(v) for k, v in adj.items()}
 
+    def edge_resolution(self, src: str, dst: str) -> str:
+        """How the hop src->dst was established. If parallel edges exist, any non-ambiguous resolution wins."""
+        res = sorted({e.resolution for e in self.edges if e.src == src and e.dst == dst})
+        firm = [r for r in res if r != "ambiguous"]
+        return firm[0] if firm else ("ambiguous" if res else "")
+
     def weaknesses_of(self, entity: str) -> list[Weakness]:
         return [w for w in self.weaknesses if w.entity == entity]
 

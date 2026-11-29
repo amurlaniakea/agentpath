@@ -129,3 +129,42 @@ def test_bad_trace_exit_code_2(root, tmp_path, capsys):
     src = root / "examples" / "toy_agent"
     assert run(["scan", src, "--annotations", src / "annotations.json", "--trace", bad, "-o", tmp_path / "o.sarif"]) == 2
     assert "invalid JSON" in capsys.readouterr().err
+
+
+def test_no_auto_critical_keeps_only_annotated_criticals(root, tmp_path):
+    src = root / "examples" / "toy_agent"
+    ann = tmp_path / "a.json"
+    ann.write_text(json.dumps({
+        "entries": ["agent.Agent.handle_message"],
+        "critical": ["agent.Agent.fetch"],
+        "weaknesses": [{"entity": "agent.Agent.fetch", "category": "CWE-918"},
+                       {"entity": "agent.Agent.run_tool", "category": "CWE-78"}],
+    }), encoding="utf-8")
+    base = ["scan", src, "--annotations", ann, "-o"]
+    assert run(base + [tmp_path / "auto.sarif"]) == 0
+    assert run(base + [tmp_path / "manual.sarif", "--no-auto-critical", "--graph-out", tmp_path / "g.json"]) == 0
+    crit = lambda f: {r["properties"]["critical"] for r in json.loads((tmp_path / f).read_text(encoding="utf-8"))["runs"][0]["results"]}
+    assert crit("auto.sarif") == {"agent.Agent.fetch", "agent.Agent.run_tool"}
+    assert crit("manual.sarif") == {"agent.Agent.fetch"}
+    g = json.loads((tmp_path / "g.json").read_text(encoding="utf-8"))
+    run_tool = next(n for n in g["nodes"] if n["entity"] == "agent.Agent.run_tool")
+    assert run_tool["roles"] == [] and run_tool["attrs"]["critical_calls"] == ["exec:subprocess.run"]
+
+
+def test_ambiguous_hops_are_reported_in_sarif_and_html(tmp_path):
+    src = tmp_path / "proj"
+    src.mkdir()
+    (src / "m.py").write_text(
+        "import subprocess\n\nclass A:\n    def go(self, x):\n        return subprocess.run(x)\n\n"
+        "class B:\n    def go(self, x):\n        return x\n\n"
+        "def entry(obj, x):\n    return obj.go(x)\n", encoding="utf-8")
+    ann = tmp_path / "a.json"
+    ann.write_text(json.dumps({"entries": ["m.entry"], "weaknesses": [{"entity": "m.A.go", "category": "CWE-78"}]}), encoding="utf-8")
+    base = ["scan", src, "--annotations", ann]
+    assert run(base + ["-o", tmp_path / "off.sarif"]) == 0
+    assert json.loads((tmp_path / "off.sarif").read_text(encoding="utf-8"))["runs"][0]["results"] == []
+    assert run(base + ["--ambiguous-limit", "3", "-o", tmp_path / "on.sarif", "--html", tmp_path / "on.html"]) == 0
+    res = json.loads((tmp_path / "on.sarif").read_text(encoding="utf-8"))["runs"][0]["results"]
+    assert len(res) == 1
+    assert res[0]["properties"]["edgeResolutions"] == ["ambiguous"] and res[0]["properties"]["ambiguousEdges"] == 1
+    assert "AMBIGUOUS call link" in (tmp_path / "on.html").read_text(encoding="utf-8")

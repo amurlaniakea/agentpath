@@ -99,7 +99,11 @@ def to_sarif(
             f"weaknesses: {wsum}. Static candidate: reachability and exploitability are NOT validated."
         )
         fingerprint = hashlib.sha256("|".join(sp.nodes).encode("utf-8")).hexdigest()[:32]
-        props_extra: dict[str, Any] = {}
+        hops = [graph.edge_resolution(a, b) for a, b in zip(sp.nodes, sp.nodes[1:])]
+        props_extra: dict[str, Any] = {
+            "edgeResolutions": hops,
+            "ambiguousEdges": sum(1 for h in hops if h == "ambiguous"),
+        }
         if observations is not None:
             props_extra["observed"] = observations[sp.nodes].to_dict()
         results.append(
