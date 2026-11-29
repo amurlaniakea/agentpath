@@ -81,14 +81,21 @@ a path split across sessions is never reported as `full`.
 | Item | Content | Status |
 |------|---------|--------|
 | 14 | `--uri-prefix`: repository-relative SARIF paths | done, tested |
-| 15 | Composite GitHub Action + manual demo workflow | scan step and workflow syntax tested locally; **upload to GitHub not yet verified** |
+| 15 | Composite GitHub Action + manual demo workflow | done; upload verified on a real runner (2026-11-29) |
+
+## v0.6 additions
+
+| Item | Content | Status |
+|------|---------|--------|
+| 16 | Declared-type call resolution (`typed`), inherited methods, forward refs/Optional/Union | done, measured on Aider and MetaGPT |
+| 17 | `--typed-overrides N`, `--no-type-resolution`; `approximateEdges` in SARIF and HTML marking | done |
 
 ## Roadmap (not committed)
 
 * More real-code fixtures from the paper's Table II: MetaGPT (Python) is feasible; Cline, Roo-Code (TypeScript) and Goose (Rust) are out of scope for a Python-only builder.
 * Optional YAML annotations; `data_flow` edges from a lightweight intra-procedural analysis.
-* Confirm the code-scanning upload on a real runner; publish the Action to the Marketplace if desired.
-* Annotation-based type resolution (class-level type hints) to cut false negatives on dynamically dispatched frameworks.
+* Publish the Action to the Marketplace if desired.
+* Factory/return-annotation propagation (`Cls.create(...) -> Cls`), still declaration-based.
 * Bridge to dynamic validation: consume the result of an *external* sandboxed run as evidence per path (no payload generation inside this repo).
 
 ## Not yet covered

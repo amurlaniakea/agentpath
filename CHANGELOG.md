@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+* **Declared-type call resolution** (on by default): class-level / `self.x: T` annotations, `self.x = Cls(...)`, parameter annotations, `x = Cls(...)`, inherited methods,
+  `Optional`/`| None`/`Union`/`Annotated`/forward references, project-unique re-exports. Edges are marked `typed` (firm). A receiver of known type whose method is not defined in the project
+  no longer falls back to a name-only guess.
+* `--typed-overrides N` (opt-in): link a typed call to its 1..N subclass overrides (`typed-override`, low confidence). `--no-type-resolution` restores the 0.5.0 behaviour.
+* Low-confidence hops are reported per path: SARIF `approximateEdges` (+ existing `ambiguousEdges`), HTML marks both.
+* **MetaGPT**: from `Role.run`, 0 → 1 path with all hops firm (checked in the source); reach 48 → 138 nodes. 14 old name-only edges removed (13 false, 1 true recovered by `--typed-overrides`).
+  Aider is essentially unchanged (reach from `main` 220 → 241 nodes; the SSRF chain test still holds).
+* The code-scanning upload was **verified on a real runner** by the author (two demo alerts: CWE-78 error, CWE-918 warning).
+* 106 tests (+ optional real-code tests).
+
 ## 0.5.0
 
 * **GitHub Action** (`action.yml`, composite): installs agentpath, scans, optionally uploads the SARIF to code scanning and the HTML report as an artifact.

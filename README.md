@@ -8,7 +8,7 @@ derives and ranks the paths that lead from attacker-controllable entry points to
 (shell, filesystem, network, SQL, deserialisation…), and exports **SARIF 2.1.0** plus an **offline HTML dashboard**.
 Deterministic, no LLM calls, no network, never executes the audited agent.
 
-> **Status: alpha (0.5.0).** It produces ranked *candidate* paths for review. It does **not** prove that a path is
+> **Status: alpha (0.6.0).** It produces ranked *candidate* paths for review. It does **not** prove that a path is
 > reachable or exploitable: every SARIF result carries `"validated": false`. No detection rates are claimed.
 
 ## Why
@@ -134,23 +134,31 @@ Inputs: `path`, `annotations`, `output`, `html`, `min-weaknesses`, `extra-args` 
   Use `--uri-prefix` yourself if you call the CLI on a subdirectory.
 * Only `scan` results carry file/line locations. A hand-written graph (`audit`) without `file`/`line_start` attributes cannot be shown in code scanning.
 * Code scanning is free on public repositories; private ones need GitHub Advanced Security.
-* **Verification status:** the Action's scan step, the URI handling and the workflows' syntax (actionlint) are tested locally; the upload to GitHub has to be
-  confirmed on a real runner. Run the manual workflow **code-scanning-demo** (Actions tab → *Run workflow*): it scans the toy example and uploads two demo alerts.
+* **Verification:** the manual workflow **code-scanning-demo** (Actions tab → *Run workflow*) has been run on a real runner by the author (2026-11-29): the SARIF upload
+  worked and code scanning showed the two demo alerts (CWE-78 as error, CWE-918 as warning). It scans the deliberately vulnerable toy example; dismiss the alerts as "used in tests".
 
-## Large or dynamically dispatched codebases
+## How calls are resolved (and what the confidence labels mean)
 
-* **Noise:** the critical-call catalogue is broad (140 critical nodes in Aider). `--no-auto-critical` keeps only the critical nodes you list in the annotations
-  (on Aider: 22 paths → the single SSRF chain).
-* **Missing links:** frameworks that dispatch dynamically (e.g. MetaGPT) leave the static graph almost disconnected (false negatives).
-  `--ambiguous-limit N` links an attribute call to all N or fewer candidate methods (edges marked `ambiguous`) — more reach, but also false paths.
-  Each path reports `ambiguousEdges`; treat those as low-confidence leads. See [`examples/aider_real`](examples/aider_real) and [`examples/metagpt_real`](examples/metagpt_real).
-* Priority is relative: compare it only within one report (a single path always scores α − β).
+The builder resolves each call, in order, by: `self.m` in the same class; **declared types** (class-level or `self.x: T` annotations, `self.x = Cls(...)`,
+parameter annotations, `x = Cls(...)`, inherited methods; `Optional`/`| None`/`Union`/`Annotated`/forward references are understood, containers are not);
+imports and local names; and finally a project-unique method name. Edges carry their `resolution`: `self`, `typed`, `local`, `import`, `unique-name`, `annotated` (manual) are **firm**.
+
+Two **opt-in over-approximations** add low-confidence edges (a path using one reports it in SARIF and the HTML marks the hop):
+
+* `--typed-overrides N`: a typed call is also linked to every subclass override when there are 1..N of them (`typed-override`, class-hierarchy analysis).
+* `--ambiguous-limit N`: a call on a receiver of unknown type is linked to all N or fewer project methods with that name (`ambiguous`).
+
+`--no-type-resolution` switches the type machinery off (0.5.0 behaviour); `--no-auto-critical` keeps only the critical nodes you list in the annotations
+(on Aider: 22 paths → the single SSRF chain). Priority is relative: compare it only within one report (a single path always scores α − β).
+
+On MetaGPT (dynamic dispatch), declared types turn **0 paths into 1 fully firm path** from `Role.run` (checked by hand in the source), at no cost in false edges in a 10-edge spot check;
+the opt-in modes add more paths, all with low-confidence hops and at least one demonstrably false. See [`examples/aider_real`](examples/aider_real) and [`examples/metagpt_real`](examples/metagpt_real).
 
 ## Limitations (read before trusting a result)
 
 * Static analysis: no reachability or exploitability validation. Results are leads, not findings.
-* Python only. `ast`-based call resolution is conservative: dynamic dispatch, callbacks, reflection and tool registries
-  are not resolved; calls on objects of unknown type link only when the method name is unique in the project.
+* Python only. Call resolution is conservative: reflection, callbacks, factories (`Cls.create()`), untyped receivers and tool registries are not resolved
+  (calls on objects of unknown type link only when the method name is unique in the project).
 * The builder produces invocation edges only (graph files may contain `data_flow`/`control_flow` edges).
 * Guardrails and non-obvious weaknesses are not extracted automatically.
 * Traces are an offline overlay; there is no live monitoring.

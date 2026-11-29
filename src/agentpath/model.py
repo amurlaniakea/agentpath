@@ -38,6 +38,7 @@ DEFAULT_SEVERITY: dict[str, float] = {
     "CWE-1427": 7.0,
 }
 FALLBACK_SEVERITY = 5.0
+LOW_CONFIDENCE = ("ambiguous", "typed-override")  # over-approximated edge resolutions (opt-in)
 
 _CWE_RE = re.compile(r"^cwe-?(\d+)$", re.IGNORECASE)
 
@@ -141,10 +142,12 @@ class Graph:
         return {k: sorted(v) for k, v in adj.items()}
 
     def edge_resolution(self, src: str, dst: str) -> str:
-        """How the hop src->dst was established. If parallel edges exist, any non-ambiguous resolution wins."""
+        """How the hop src->dst was established. If parallel edges exist, any firm (non low-confidence) resolution wins."""
         res = sorted({e.resolution for e in self.edges if e.src == src and e.dst == dst})
-        firm = [r for r in res if r != "ambiguous"]
-        return firm[0] if firm else ("ambiguous" if res else "")
+        firm = [r for r in res if r not in LOW_CONFIDENCE]
+        if firm:
+            return firm[0]
+        return "typed-override" if "typed-override" in res else ("ambiguous" if res else "")
 
     def weaknesses_of(self, entity: str) -> list[Weakness]:
         return [w for w in self.weaknesses if w.entity == entity]

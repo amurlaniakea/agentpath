@@ -116,6 +116,7 @@ def to_sarif(
         props_extra: dict[str, Any] = {
             "edgeResolutions": hops,
             "ambiguousEdges": sum(1 for h in hops if h == "ambiguous"),
+            "approximateEdges": sum(1 for h in hops if h == "typed-override"),
         }
         if observations is not None:
             props_extra["observed"] = observations[sp.nodes].to_dict()

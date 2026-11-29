@@ -65,3 +65,14 @@ Refinements made while implementing (not in the original spec):
   and the CLI takes it explicitly. Absolute prefixes and `..` are rejected.
 * **D29 — action versions pinned one major behind the newest** (`checkout`/`setup-python`/`upload-artifact` v6, `codeql-action` v4) at the time of writing; bump deliberately.
 * **D30 — the demo workflow is manual (`workflow_dispatch`)** so that the deliberately vulnerable toy example never creates alerts on its own.
+
+## 0.6.0 decisions
+
+* **D31 — declared types, not inference.** Only what the source declares is used (annotations, `self.x = Cls(...)`, `x = Cls(...)`); no flow analysis, no return-type propagation, no containers.
+  This keeps the edges firm and explainable.
+* **D32 — a typed receiver suppresses the name-only fallback.** If the receiver's type is known but the method is not defined in the project (e.g. a pydantic method inherited from the library),
+  guessing by name creates false edges (13 of the 14 edges removed on MetaGPT). The cost is losing polymorphic targets reached through an abstract base; `--typed-overrides` recovers them as low-confidence hops.
+* **D33 — override fan-out is class-hierarchy analysis and stays opt-in** (`--typed-overrides N`), marked `typed-override`, and counted as low confidence next to `ambiguous`.
+* **D34 — type resolution is on by default** (it is precise on the measured codebases) with `--no-type-resolution` for reproducibility.
+* **D35 — factories remain unresolved** (`coder = Coder.create(...)` in Aider needs the manual `edges` annotation).
+* **D36 — verification claims follow evidence.** The Action's upload was marked unverified until the author ran the demo workflow on a real runner; it is documented as verified only after that.

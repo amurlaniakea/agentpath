@@ -22,6 +22,11 @@ from .trace import load_trace, observe_path, summarize
 
 def _common_graph_opts(p: argparse.ArgumentParser, *, builds: bool = False) -> None:
     if builds:
+        p.add_argument("--no-type-resolution", action="store_true",
+                       help="do not resolve receivers through declared types (class/param annotations, self.x = Cls(...))")
+        p.add_argument("--typed-overrides", type=int, default=0, metavar="N",
+                       help="also link a typed call to every subclass override when there are 1..N of them "
+                            "(edges marked 'typed-override'; class-hierarchy over-approximation; default 0 = off)")
         p.add_argument(
             "--ambiguous-limit", type=int, default=0, metavar="N",
             help="also link attribute calls whose method name matches 2..N methods to all of them (edges marked 'ambiguous'; "
@@ -141,7 +146,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.cmd == "build":
-            graph = build_graph(args.path, ambiguous_limit=args.ambiguous_limit)
+            graph = build_graph(
+                args.path, ambiguous_limit=args.ambiguous_limit, typed_overrides=args.typed_overrides,
+                type_resolution=not args.no_type_resolution,
+            )
             _prepare(graph, args)
             _write_graph(graph, args.output)
         elif args.cmd == "audit":
@@ -149,7 +157,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             _prepare(graph, args)
             _run_audit(graph, args)
         else:  # scan
-            graph = build_graph(args.path, ambiguous_limit=args.ambiguous_limit)
+            graph = build_graph(
+                args.path, ambiguous_limit=args.ambiguous_limit, typed_overrides=args.typed_overrides,
+                type_resolution=not args.no_type_resolution,
+            )
             _prepare(graph, args)
             if args.graph_out:
                 _write_graph(graph, args.graph_out)

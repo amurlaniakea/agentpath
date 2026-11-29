@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Pedro Sordo Martínez
+import pytest
+
 from agentpath.builder import build_graph
 
 
@@ -126,3 +128,119 @@ def test_edge_resolution_prefers_firm_over_ambiguous():
     g.edges.append(Edge("a", "b", resolution="self"))
     assert g.edge_resolution("a", "b") == "self"
     assert g.edge_resolution("b", "a") == ""
+
+
+# ---- declared-type resolution -------------------------------------------------------------------
+
+def hop(g, a, b):
+    return g.edge_resolution(a, b)
+
+
+def test_class_level_annotation_chain_and_inherited_method(tmp_path):
+    write(tmp_path, "m.py", (
+        "class Action:\n    def run(self):\n        pass\n    def helper(self):\n        pass\n\n"
+        "class Sub(Action):\n    pass\n\n"
+        "class Ctx:\n    todo: Action = None\n\n"
+        "class Role:\n    rc: Ctx\n    def act(self):\n        self.rc.todo.run()\n\n"
+        "class Child(Role):\n    def go(self):\n        self.act()\n"
+    ))
+    g = build_graph(tmp_path)
+    assert hop(g, "m.Role.act", "m.Action.run") == "typed"
+    assert hop(g, "m.Child.go", "m.Role.act") == "typed"  # inherited method through self
+    assert hop(g, "m.Role.act", "m.Sub.run") == ""      # no override fan-out unless asked
+    assert hop(build_graph(tmp_path, type_resolution=False), "m.Role.act", "m.Action.run") == "unique-name"  # name-only fallback
+
+
+@pytest.mark.parametrize("ann", ["Optional[Target]", "Target | None", '"Target"', "Union[Target, None]", "Annotated[Target, 1]"])
+def test_annotation_forms_that_resolve(tmp_path, ann):
+    write(tmp_path, "m.py", (
+        "from typing import Optional, Union, Annotated\n\n"
+        "class Target:\n    def hit(self):\n        pass\n\n"
+        f"class A:\n    t: {ann}\n    def f(self):\n        self.t.hit()\n"
+    ))
+    assert hop(build_graph(tmp_path), "m.A.f", "m.Target.hit") == "typed"
+
+
+def test_containers_and_unknown_types_are_not_followed(tmp_path):
+    write(tmp_path, "m.py", (
+        "class Target:\n    def hit(self):\n        pass\n\n"
+        "class A:\n    items: list[Target]\n    ext: SomethingExternal\n"
+        "    def f(self):\n        self.items.hit()\n        self.ext.hit()\n"
+    ))
+    g = build_graph(tmp_path)
+    # 'items' is a list and 'ext' is not a project class: neither is typed, so only the unique-name rule applies
+    assert hop(g, "m.A.f", "m.Target.hit") == "unique-name"
+    assert not [e for e in g.edges if e.resolution == "typed"]
+
+
+def test_self_assigned_constructor_and_param_and_local_types(tmp_path):
+    write(tmp_path, "m.py", (
+        "class Engine:\n    def start(self):\n        pass\n    def stop(self):\n        pass\n\n"
+        "class Car:\n    def __init__(self):\n        self.engine = Engine()\n"
+        "    def drive(self, other: Engine):\n        self.engine.start()\n        other.stop()\n\n"
+        "def main():\n    e = Engine()\n    e.start()\n"
+    ))
+    g = build_graph(tmp_path)
+    assert hop(g, "m.Car.drive", "m.Engine.start") == "typed"
+    assert hop(g, "m.Car.drive", "m.Engine.stop") == "typed"
+    assert hop(g, "m.main", "m.Engine.start") == "typed"
+
+
+def test_typed_receiver_without_project_method_does_not_fall_back_to_unique_name(tmp_path):
+    write(tmp_path, "m.py", (
+        "class Other:\n    def dump(self):\n        pass\n\n"
+        "class Model:\n    pass\n\n"
+        "class User:\n    m: Model\n    def f(self):\n        self.m.dump()\n"
+    ))
+    g = build_graph(tmp_path)
+    assert not [e for e in g.edges if e.src == "m.User.f"]  # known type, method not in the project: no guessed edge
+    assert hop(build_graph(tmp_path, type_resolution=False), "m.User.f", "m.Other.dump") == "unique-name"
+
+
+def test_typed_overrides_fan_out_respects_limit(tmp_path):
+    write(tmp_path, "m.py", (
+        "class Base:\n    def go(self):\n        pass\n\n"
+        "class A(Base):\n    def go(self):\n        pass\n\nclass B(Base):\n    def go(self):\n        pass\n\n"
+        "class Holder:\n    b: Base\n    def f(self):\n        self.b.go()\n"
+    ))
+    assert hop(build_graph(tmp_path), "m.Holder.f", "m.A.go") == ""
+    g = build_graph(tmp_path, typed_overrides=2)
+    assert hop(g, "m.Holder.f", "m.Base.go") == "typed"
+    assert hop(g, "m.Holder.f", "m.A.go") == "typed-override" and hop(g, "m.Holder.f", "m.B.go") == "typed-override"
+    assert hop(build_graph(tmp_path, typed_overrides=1), "m.Holder.f", "m.A.go") == ""  # 2 overrides > limit 1
+
+
+def test_abstract_base_without_method_is_recovered_by_overrides(tmp_path):
+    write(tmp_path, "m.py", (
+        "class BaseRole:\n    pass\n\nclass Role(BaseRole):\n    def set_env(self):\n        pass\n\n"
+        "class Env:\n    def add(self, role: BaseRole):\n        role.set_env()\n"
+    ))
+    assert not [e for e in build_graph(tmp_path).edges if e.src == "m.Env.add"]
+    assert hop(build_graph(tmp_path, typed_overrides=3), "m.Env.add", "m.Role.set_env") == "typed-override"
+
+
+def test_reexported_class_through_package_init(tmp_path):
+    write(tmp_path, "pkg/__init__.py", "from .core import Engine\n")
+    write(tmp_path, "pkg/core.py", "class Engine:\n    def start(self):\n        pass\n")
+    write(tmp_path, "app.py", "from pkg import Engine\n\ndef f(e: Engine):\n    e.start()\n")
+    assert hop(build_graph(tmp_path), "app.f", "pkg.core.Engine.start") == "typed"
+
+
+def test_typed_override_is_low_confidence_in_sarif(tmp_path):
+    import json as _json
+    from agentpath.cli import main
+    src = tmp_path / "proj"
+    src.mkdir()
+    (src / "m.py").write_text(
+        "import subprocess\n\nclass Base:\n    def go(self, x):\n        pass\n\nclass Impl(Base):\n    def go(self, x):\n        return subprocess.run(x)\n\n"
+        "class Holder:\n    b: Base\n    def entry(self, x):\n        return self.b.go(x)\n", encoding="utf-8")
+    ann = tmp_path / "a.json"
+    ann.write_text(_json.dumps({"entries": ["m.Holder.entry"], "weaknesses": [{"entity": "m.Impl.go", "category": "CWE-78"}]}), encoding="utf-8")
+    out = tmp_path / "o.sarif"
+    assert main(["scan", str(src), "--annotations", str(ann), "-o", str(out)]) == 0
+    assert _json.loads(out.read_text(encoding="utf-8"))["runs"][0]["results"] == []
+    assert main(["scan", str(src), "--annotations", str(ann), "--typed-overrides", "3", "-o", str(out), "--html", str(tmp_path / "r.html")]) == 0
+    props = _json.loads(out.read_text(encoding="utf-8"))["runs"][0]["results"][0]["properties"]
+    assert props["edgeResolutions"] == ["typed-override"] and props["approximateEdges"] == 1 and props["ambiguousEdges"] == 0
+    assert "subclass-OVERRIDE link" in (tmp_path / "r.html").read_text(encoding="utf-8")
+    assert main(["scan", str(src), "--annotations", str(ann), "--no-type-resolution", "-o", str(out)]) == 0
